@@ -196,15 +196,15 @@ class ScanOrchestrator:
             IgnoreFindingDomain.objects.values_list("domain", flat=True)
         )
 
-        if finding["type"] in ignored_types:
+        if finding.get("type") in ignored_types:
             logger.info(
                 f"event=scan_orchestrator_finding_ignored reason=type_match type={finding['type']}"
             )
             return True
 
-        domain = self.extract_domain(finding["author"])
+        domain = self.extract_domain(finding.get("author"))
 
-        if domain in ignored_domains:
+        if domain and domain in ignored_domains:
             logger.info(
                 f"event=scan_orchestrator_finding_ignored reason=domain_match domain={domain}"
             )
@@ -216,17 +216,20 @@ class ScanOrchestrator:
         """Save all findings for a given repository"""
         for finding in findings:
             if not self.should_ignore_finding(finding):
+                # TruffleHog can omit any Git metadata field. A secret is still a
+                # finding without it, so store empty values instead of failing.
+                commit = finding.get("commit") or ""
                 Finding.objects.create(
                     scan=self.scan,
-                    repository=finding["repository"],
-                    type=finding["type"],
-                    value=finding["value"],
-                    description=finding["description"],
-                    file=finding["file"],
-                    line=finding["line"],
-                    email=finding["author"],
-                    commit_hash=finding["commit"],
-                    commit_url=f"{repo_url}/commit/{finding['commit']}",
+                    repository=finding.get("repository") or repo_url,
+                    type=finding.get("type") or "",
+                    value=finding.get("value") or "",
+                    description=finding.get("description") or "",
+                    file=finding.get("file") or "",
+                    line=finding.get("line"),
+                    email=finding.get("author") or "",
+                    commit_hash=commit,
+                    commit_url=f"{repo_url}/commit/{commit}" if commit else None,
                 )
                 self.scan.total_findings += 1
                 self.scan.save()
@@ -267,5 +270,7 @@ class ScanOrchestrator:
     @staticmethod
     def extract_domain(email: str) -> str:
         """Extracts domain from trufflehog email and returns the domain"""
+        if not email:
+            return ""
         match = re.search(r"<[^@]+@([^>]+)>", email)
         return match.group(1).lower() if match else ""
