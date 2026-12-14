@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'path'
@@ -9,6 +9,17 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),
+    },
+  },
+  test: {
+    environment: 'jsdom',
+    include: ['src/**/*.test.{ts,tsx}'],
+    restoreMocks: true,
+    coverage: {
+      provider: 'v8',
+      // Logic only. Pages are covered by lint and the type check, not unit tests.
+      include: ['src/lib/**', 'src/services/**', 'src/context/**', 'src/components/**'],
+      exclude: ['src/**/*.test.{ts,tsx}'],
     },
   },
 })

@@ -11,9 +11,9 @@ COPY --from=ghcr.io/astral-sh/uv:0.5.11 /uv /uvx /bin/
 WORKDIR /app
 
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-install-project
+RUN uv sync --frozen --no-install-project --no-dev
 
 COPY . .
-RUN uv sync --frozen
+RUN uv sync --frozen --no-dev
 
 CMD ["python", "main.py"]

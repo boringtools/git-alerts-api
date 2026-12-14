@@ -9,3 +9,21 @@ dependencies = [
     "python-dotenv==1.2.4",
     "requests==2.34.2",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "responses==0.26.3",
+]
+
+[tool.coverage.run]
+source = ["."]
+omit = [
+    "tests/*",
+    ".venv/*",
+]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true

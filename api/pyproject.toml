@@ -15,10 +15,34 @@ dependencies = [
     "drf-spectacular==0.30.0",
     "gunicorn==27.0.1",
     "psycopg2-binary==2.9.13",
-    "pytest==9.2.0",
-    "pytest-django==4.14.0",
     "python-dotenv==1.2.4",
     "redis==8.2.0",
     "requests==2.34.2",
     "watchdog==7.1.1",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "pytest-django==4.14.0",
+    "responses==0.26.3",
+]
+
+[tool.coverage.run]
+source = ["."]
+omit = [
+    "*/migrations/*",
+    "*/tests/*",
+    "*/admin.py",
+    "api/asgi.py",
+    "api/wsgi.py",
+    "api/settings_test.py",
+    "conftest.py",
+    "manage.py",
+    ".venv/*",
+]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
