@@ -23,7 +23,7 @@ export const Login: React.FC = () => {
     try {
       await login({ username, password });
       navigate('/dashboard');
-    } catch (err) {
+    } catch {
       setError('Invalid username or password');
     } finally {
       setIsLoading(false);

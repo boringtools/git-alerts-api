@@ -32,13 +32,13 @@ export const Settings: React.FC = () => {
   const [newDomain, setNewDomain] = useState('');
 
   // Update settings when data loads
-  React.useEffect(() => {
-    if (settings) {
-      setSkipRecentDays(settings.skip_recent_days);
-      setVerifiedOnly(settings.verified_only);
-      setOrgReposOnly(settings.org_repos_only);
-    }
-  }, [settings]);
+  const [loadedSettings, setLoadedSettings] = useState(settings);
+  if (settings && settings !== loadedSettings) {
+    setLoadedSettings(settings);
+    setSkipRecentDays(settings.skip_recent_days);
+    setVerifiedOnly(settings.verified_only);
+    setOrgReposOnly(settings.org_repos_only);
+  }
 
   // Mutations
   const updateSettingsMutation = useMutation({
