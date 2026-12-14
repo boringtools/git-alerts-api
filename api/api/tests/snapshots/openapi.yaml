@@ -218,6 +218,19 @@ paths:
     get:
       operationId: finding_ignores_domains_list
       description: API view for the ignored finding domains
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
       tags:
       - finding-ignores
       security:
@@ -302,6 +315,19 @@ paths:
     get:
       operationId: finding_ignores_types_list
       description: API view for the ignored finding types
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
       tags:
       - finding-ignores
       security:
@@ -386,6 +412,19 @@ paths:
     get:
       operationId: findings_list
       description: API view for listing findings
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
       tags:
       - findings
       security:
@@ -507,6 +546,19 @@ paths:
     get:
       operationId: integrations_list
       description: API view for listing and creating integrations
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
       tags:
       - integrations
       security:
@@ -570,6 +622,19 @@ paths:
     get:
       operationId: scans_list
       description: API view for listing and creating scans
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
       tags:
       - scans
       security:
@@ -660,6 +725,18 @@ paths:
         schema:
           type: integer
         required: true
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
       tags:
       - scans
       security:

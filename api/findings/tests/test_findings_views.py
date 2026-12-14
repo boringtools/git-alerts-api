@@ -80,11 +80,6 @@ class TestList:
 
         assert [row["value"] for row in rows] == ["two"]
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="B7: search_fields is declared but SearchFilter is not enabled, "
-        "so ?search= is silently ignored. The MCP list_all_findings tool sends it.",
-    )
     def test_search(self, auth_client, scan, make_finding):
         make_finding(scan, value="one", repository="https://github.com/acme/app")
         make_finding(scan, value="two", repository="https://github.com/acme/billing")
@@ -92,6 +87,57 @@ class TestList:
         rows = auth_client.get("/findings/?search=billing").json()
 
         assert [row["value"] for row in rows] == ["two"]
+
+    @pytest.mark.parametrize(
+        "term",
+        ["acme/billing", "other@acme.test", "Stripe live key", "sk_live_example", "bbbbbbbb"],
+        ids=["repository", "email", "description", "value", "commit_hash"],
+    )
+    def test_search_covers_every_declared_field(self, auth_client, scan, make_finding, term):
+        make_finding(scan, value="noise")
+        wanted = make_finding(
+            scan,
+            value="sk_live_example",
+            repository="https://github.com/acme/billing",
+            email="Other <other@acme.test>",
+            description="Stripe live key",
+            commit_hash="b" * 40,
+        )
+
+        rows = auth_client.get("/findings/", {"search": term}).json()
+
+        assert [row["id"] for row in rows] == [wanted.id]
+
+    def test_search_combines_with_filters(self, auth_client, scan, make_finding):
+        make_finding(scan, value="one", repository="https://github.com/acme/billing")
+        make_finding(
+            scan, value="two", repository="https://github.com/acme/billing", validated=True
+        )
+
+        rows = auth_client.get("/findings/?search=billing&validated=true").json()
+
+        assert [row["value"] for row in rows] == ["two"]
+
+    def test_ordering(self, auth_client, scan, make_finding):
+        make_finding(scan, value="one", type="Stripe")
+        make_finding(scan, value="two", type="AWS")
+        make_finding(scan, value="three", type="Github")
+
+        ascending = auth_client.get("/findings/?ordering=type").json()
+        descending = auth_client.get("/findings/?ordering=-type").json()
+
+        assert [row["type"] for row in ascending] == ["AWS", "Github", "Stripe"]
+        assert [row["type"] for row in descending] == ["Stripe", "Github", "AWS"]
+
+    def test_ordering_by_a_field_that_is_not_allowed_is_ignored(
+        self, auth_client, scan, make_finding
+    ):
+        first = make_finding(scan, value="zzz")
+        second = make_finding(scan, value="aaa")
+
+        rows = auth_client.get("/findings/?ordering=value").json()
+
+        assert [row["id"] for row in rows] == [second.id, first.id]  # default order
 
 
 class TestDetail:
@@ -170,7 +216,15 @@ class TestTenantIsolation:
 
     @pytest.mark.parametrize(
         "query",
-        ["", "scan={scan}", "value=AKIAEXAMPLEEXAMPLE00", "repository=https://github.com/acme/app"],
+        [
+            "",
+            "scan={scan}",
+            "value=AKIAEXAMPLEEXAMPLE00",
+            "repository=https://github.com/acme/app",
+            "search=AKIAEXAMPLE",
+            "search=acme",
+            "ordering=-created_at",
+        ],
     )
     def test_filters_cannot_reveal_another_users_findings(self, other_client, finding, query):
         response = other_client.get("/findings/?" + query.format(scan=finding.scan_id))
