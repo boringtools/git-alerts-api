@@ -3,6 +3,7 @@ from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
 from .serializers import FindingSerializer, IgnoreFindingTypeSerializer, IgnoreFindingDomainSerializer
 from . models import Finding, IgnoreFindingType, IgnoreFindingDomain
+from core.pagination import StandardPagination
 
 logger = getLogger(__name__)
 
@@ -10,6 +11,7 @@ class FindingView(generics.ListAPIView):
     "API view for listing findings"
     serializer_class = FindingSerializer
     permission_classes = [IsAuthenticated]
+    pagination_class = StandardPagination
 
     filterset_fields = ["type", "value", "email", "repository", "scan", "validated", "created_at"]
     search_fields = ["repository", "email", "description", "value", "commit_hash"]

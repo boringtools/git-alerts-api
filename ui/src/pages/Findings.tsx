@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { findingsApi } from '@/services/api';
+import { Pagination } from '@/components/Pagination';
+import { pageFromParams, withPage } from '@/lib/pagination';
 
 export const Findings: React.FC = () => {
   const queryClient = useQueryClient();
@@ -32,16 +34,35 @@ export const Findings: React.FC = () => {
     created_at: searchParams.get('created_at') || undefined,
   };
 
-  const { data: findings = [], isLoading, error } = useQuery({
-    queryKey: ['findings', filters],
-    queryFn: () => findingsApi.list(filters),
+  const page = pageFromParams(searchParams);
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['findings', filters, page],
+    queryFn: () => findingsApi.list({ ...filters, page }),
   });
+
+  const findings = data?.results ?? [];
+  const totalFindings = data?.count ?? 0;
+
+  const handlePageChange = (nextPage: number) => {
+    setSearchParams(withPage(searchParams, nextPage));
+    // A selection only ever covers the rows on screen.
+    setSelectedFindings(new Set());
+  };
+
+  // Deleting every row of the last page would leave an empty page behind.
+  const stepBackIfPageEmptied = (deletedCount: number) => {
+    if (deletedCount >= findings.length && page > 1) {
+      handlePageChange(page - 1);
+    }
+  };
 
   const deleteFindingMutation = useMutation({
     mutationFn: findingsApi.delete,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['findings'] });
       setSelectedFinding(null);
+      stepBackIfPageEmptied(1);
     },
   });
 
@@ -49,9 +70,10 @@ export const Findings: React.FC = () => {
     mutationFn: async (ids: number[]) => {
       await Promise.all(ids.map(id => findingsApi.delete(id)));
     },
-    onSuccess: () => {
+    onSuccess: (_, ids) => {
       queryClient.invalidateQueries({ queryKey: ['findings'] });
       setSelectedFindings(new Set());
+      stepBackIfPageEmptied(ids.length);
     },
   });
 
@@ -107,6 +129,7 @@ export const Findings: React.FC = () => {
   const handleRemoveFilter = (key: string) => {
     const newParams = new URLSearchParams(searchParams);
     newParams.delete(key);
+    newParams.delete('page'); // a different result set starts at page 1
     setSearchParams(newParams);
     setFilterForm({ ...filterForm, [key]: '' });
   };
@@ -446,6 +469,8 @@ export const Findings: React.FC = () => {
               </table>
             </div>
           </div>
+
+          <Pagination page={page} count={totalFindings} onPageChange={handlePageChange} />
 
           {/* Details Modal */}
           {selectedFinding && (

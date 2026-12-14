@@ -19,11 +19,12 @@ class TestList:
         response = auth_client.get("/findings/")
 
         assert response.status_code == 200
-        assert [row["id"] for row in response.json()] == [mine.id]
+        assert [row["id"] for row in response.json()["results"]] == [mine.id]
+        assert response.json()["count"] == 1
         assert "other-users-secret" not in response.content.decode()
 
     def test_returns_the_fields_the_ui_and_mcp_server_read(self, auth_client, finding, scan):
-        row = auth_client.get("/findings/").json()[0]
+        row = auth_client.get("/findings/").json()["results"][0]
 
         assert set(row) == {
             "id",
@@ -43,6 +44,25 @@ class TestList:
         }
         assert row["scan"] == scan.id
         assert row["value"] == SECRET
+
+    def test_response_is_paginated(self, auth_client, scan, make_finding):
+        for index in range(30):
+            make_finding(scan, value=f"secret-{index}")
+
+        first = auth_client.get("/findings/").json()
+        second = auth_client.get("/findings/?page=2").json()
+
+        assert set(first) == {"count", "next", "previous", "results"}
+        assert first["count"] == 30
+        assert len(first["results"]) == 25
+        assert len(second["results"]) == 5
+        assert second["previous"].endswith("/findings/")
+
+    def test_page_size_is_capped(self, auth_client, scan, make_finding):
+        for index in range(105):
+            make_finding(scan, value=f"secret-{index}")
+
+        assert len(auth_client.get("/findings/?page_size=1000").json()["results"]) == 100
 
     @pytest.mark.parametrize(
         "query, expected",
@@ -66,7 +86,7 @@ class TestList:
             email="Other <other@acme.test>",
         )
 
-        rows = auth_client.get(f"/findings/?{query}").json()
+        rows = auth_client.get(f"/findings/?{query}").json()["results"]
 
         assert {row["value"] for row in rows} == expected
 
@@ -76,7 +96,7 @@ class TestList:
         make_finding(first, value="one")
         make_finding(second, value="two")
 
-        rows = auth_client.get(f"/findings/?scan={second.id}").json()
+        rows = auth_client.get(f"/findings/?scan={second.id}").json()["results"]
 
         assert [row["value"] for row in rows] == ["two"]
 
@@ -84,7 +104,7 @@ class TestList:
         make_finding(scan, value="one", repository="https://github.com/acme/app")
         make_finding(scan, value="two", repository="https://github.com/acme/billing")
 
-        rows = auth_client.get("/findings/?search=billing").json()
+        rows = auth_client.get("/findings/?search=billing").json()["results"]
 
         assert [row["value"] for row in rows] == ["two"]
 
@@ -104,7 +124,7 @@ class TestList:
             commit_hash="b" * 40,
         )
 
-        rows = auth_client.get("/findings/", {"search": term}).json()
+        rows = auth_client.get("/findings/", {"search": term}).json()["results"]
 
         assert [row["id"] for row in rows] == [wanted.id]
 
@@ -114,7 +134,7 @@ class TestList:
             scan, value="two", repository="https://github.com/acme/billing", validated=True
         )
 
-        rows = auth_client.get("/findings/?search=billing&validated=true").json()
+        rows = auth_client.get("/findings/?search=billing&validated=true").json()["results"]
 
         assert [row["value"] for row in rows] == ["two"]
 
@@ -123,8 +143,8 @@ class TestList:
         make_finding(scan, value="two", type="AWS")
         make_finding(scan, value="three", type="Github")
 
-        ascending = auth_client.get("/findings/?ordering=type").json()
-        descending = auth_client.get("/findings/?ordering=-type").json()
+        ascending = auth_client.get("/findings/?ordering=type").json()["results"]
+        descending = auth_client.get("/findings/?ordering=-type").json()["results"]
 
         assert [row["type"] for row in ascending] == ["AWS", "Github", "Stripe"]
         assert [row["type"] for row in descending] == ["Stripe", "Github", "AWS"]
@@ -135,7 +155,7 @@ class TestList:
         first = make_finding(scan, value="zzz")
         second = make_finding(scan, value="aaa")
 
-        rows = auth_client.get("/findings/?ordering=value").json()
+        rows = auth_client.get("/findings/?ordering=value").json()["results"]
 
         assert [row["id"] for row in rows] == [second.id, first.id]  # default order
 
@@ -230,7 +250,8 @@ class TestTenantIsolation:
         response = other_client.get("/findings/?" + query.format(scan=finding.scan_id))
 
         assert response.status_code == 200
-        assert response.json() == []
+        assert response.json()["results"] == []
+        assert response.json()["count"] == 0
 
 
 @pytest.mark.parametrize(

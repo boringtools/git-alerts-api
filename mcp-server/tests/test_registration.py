@@ -6,12 +6,21 @@ import asyncio
 import main
 
 EXPECTED_TOOLS = {
-    "list_all_scans": set(),
+    "list_all_scans": {"page", "page_size"},
     "fetch_scan_details": {"id"},
     "create_scan": {"type", "value"},
     "delete_scan": {"id"},
-    "get_scan_findings": {"id"},
-    "list_all_findings": {"type", "repository", "email", "validated", "scan_id", "search"},
+    "get_scan_findings": {"id", "page", "page_size"},
+    "list_all_findings": {
+        "type",
+        "repository",
+        "email",
+        "validated",
+        "scan_id",
+        "search",
+        "page",
+        "page_size",
+    },
     "get_finding_details": {"id"},
     "update_finding": {"id", "validated"},
     "delete_finding": {"id"},

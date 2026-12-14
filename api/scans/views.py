@@ -6,6 +6,7 @@ from .serializers import ScanSerializer
 from .models import Scan
 from findings.serializers import FindingSerializer
 from .tasks import run_scan_task
+from core.pagination import StandardPagination
 
 logger = getLogger(__name__)
 
@@ -15,6 +16,7 @@ class ScanView(generics.ListCreateAPIView):
 
     serializer_class = ScanSerializer
     permission_classes = [IsAuthenticated]
+    pagination_class = StandardPagination
 
     filterset_fields = ["type", "value", "status", "created_at", "completed_at"]
     search_fields = ["value", "type"]
@@ -49,6 +51,7 @@ class ScanFindingsView(generics.ListAPIView):
 
     serializer_class = FindingSerializer
     permission_classes = [IsAuthenticated]
+    pagination_class = StandardPagination
 
     def get_queryset(self):
         """Returns findings related to scan created by the user"""

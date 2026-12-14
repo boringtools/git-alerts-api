@@ -14,6 +14,16 @@ SCAN = {"id": 7, "type": "org_repos", "value": "acme", "status": "queued"}
 FINDING = {"id": 3, "type": "AWS", "validated": False}
 
 
+def api_page(results, count=None, has_next=False):
+    """One page as the GitAlerts API returns it for scans and findings."""
+    return {
+        "count": len(results) if count is None else count,
+        "next": "http://gitalerts.test/?page=2" if has_next else None,
+        "previous": None,
+        "results": results,
+    }
+
+
 @pytest.fixture
 def api(monkeypatch):
     """Replace the HTTP layer. `api.calls` records requests, `api.result` is returned."""
@@ -37,9 +47,9 @@ def api(monkeypatch):
 # (tool, arguments, API response, expected request, expected return value)
 TOOL_CONTRACT = [
     (
-        scan_tools.list_all_scans, {}, [SCAN],
-        {"method": "GET", "path": "/scans/"},
-        {"scans": [SCAN]},
+        scan_tools.list_all_scans, {}, api_page([SCAN]),
+        {"method": "GET", "path": "/scans/", "params": {"page": 1}},
+        {"scans": [SCAN], "count": 1, "page": 1, "next_page": None},
     ),
     (
         scan_tools.fetch_scan_details, {"id": 7}, SCAN,
@@ -57,14 +67,14 @@ TOOL_CONTRACT = [
         {"success": True, "message": "Scan 7 deleted successfully"},
     ),
     (
-        scan_tools.get_scan_findings, {"id": 7}, [FINDING],
-        {"method": "GET", "path": "/scans/7/findings/"},
-        {"findings": [FINDING]},
+        scan_tools.get_scan_findings, {"id": 7}, api_page([FINDING]),
+        {"method": "GET", "path": "/scans/7/findings/", "params": {"page": 1}},
+        {"findings": [FINDING], "count": 1, "page": 1, "next_page": None},
     ),
     (
-        finding_tools.list_all_findings, {}, [FINDING],
-        {"method": "GET", "path": "/findings/", "params": {}},
-        {"findings": [FINDING]},
+        finding_tools.list_all_findings, {}, api_page([FINDING]),
+        {"method": "GET", "path": "/findings/", "params": {"page": 1}},
+        {"findings": [FINDING], "count": 1, "page": 1, "next_page": None},
     ),
     (
         finding_tools.get_finding_details, {"id": 3}, FINDING,
@@ -195,6 +205,8 @@ class TestCreateScan:
 
 class TestListAllFindings:
     def test_maps_every_filter_to_its_query_parameter(self, api):
+        api.result = api_page([])
+
         finding_tools.list_all_findings(
             type="AWS",
             repository="https://github.com/acme/app",
@@ -205,6 +217,7 @@ class TestListAllFindings:
         )
 
         assert api.calls[0]["params"] == {
+            "page": 1,
             "type": "AWS",
             "repository": "https://github.com/acme/app",
             "email": "dev@acme.test",
@@ -214,9 +227,62 @@ class TestListAllFindings:
         }
 
     def test_validated_false_is_sent_and_not_dropped(self, api):
+        api.result = api_page([])
+
         finding_tools.list_all_findings(validated=False)
 
-        assert api.calls[0]["params"] == {"validated": False}
+        assert api.calls[0]["params"] == {"page": 1, "validated": False}
+
+
+PAGED_TOOLS = [
+    (scan_tools.list_all_scans, {}, "scans"),
+    (scan_tools.get_scan_findings, {"id": 7}, "findings"),
+    (finding_tools.list_all_findings, {}, "findings"),
+]
+
+
+@pytest.mark.parametrize(
+    "tool, arguments, key", PAGED_TOOLS, ids=[row[0].__name__ for row in PAGED_TOOLS]
+)
+class TestPaging:
+    def test_asks_for_the_requested_page_and_size(self, api, tool, arguments, key):
+        api.result = api_page([])
+
+        tool(**arguments, page=3, page_size=50)
+
+        assert api.calls[0]["params"]["page"] == 3
+        assert api.calls[0]["params"]["page_size"] == 50
+
+    def test_page_size_is_left_to_the_api_by_default(self, api, tool, arguments, key):
+        api.result = api_page([])
+
+        tool(**arguments)
+
+        assert "page_size" not in api.calls[0]["params"]
+
+    def test_reports_the_total_and_the_next_page(self, api, tool, arguments, key):
+        api.result = api_page([{"id": 1}, {"id": 2}], count=60, has_next=True)
+
+        result = tool(**arguments, page=2)
+
+        assert result == {key: [{"id": 1}, {"id": 2}], "count": 60, "page": 2, "next_page": 3}
+
+    def test_last_page_has_no_next_page(self, api, tool, arguments, key):
+        api.result = api_page([{"id": 1}], count=26, has_next=False)
+
+        assert tool(**arguments, page=2)["next_page"] is None
+
+    @pytest.mark.parametrize(
+        "paging",
+        [{"page": 0}, {"page": -1}, {"page_size": 0}, {"page_size": 101}],
+    )
+    def test_rejects_invalid_paging_before_calling_the_api(
+        self, api, tool, arguments, key, paging
+    ):
+        with pytest.raises(ValueError, match="page"):
+            tool(**arguments, **paging)
+
+        assert api.calls == []
 
 
 class TestUpdateSettings:
@@ -277,8 +343,9 @@ class TestHealthCheck:
 def test_consecutive_tool_calls_reuse_one_login():
     with responses.RequestsMock() as http:
         http.post(f"{API_BASE_URL}/api/token/", json={"access": "a", "refresh": "r"})
-        http.get(f"{API_BASE_URL}/scans/", json=[])
-        http.get(f"{API_BASE_URL}/findings/", json=[])
+        empty_page = {"count": 0, "next": None, "previous": None, "results": []}
+        http.get(f"{API_BASE_URL}/scans/", json=empty_page)
+        http.get(f"{API_BASE_URL}/findings/", json=empty_page)
 
         scan_tools.list_all_scans()
         finding_tools.list_all_findings()

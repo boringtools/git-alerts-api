@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { scansApi } from '@/services/api';
+import { Pagination } from '@/components/Pagination';
+import { pageFromParams, withPage } from '@/lib/pagination';
 
 export const Scans: React.FC = () => {
   const queryClient = useQueryClient();
@@ -27,26 +29,41 @@ export const Scans: React.FC = () => {
     completed_at: searchParams.get('completed_at') || undefined,
   };
 
-  const { data: scans = [], isLoading, error } = useQuery({
-    queryKey: ['scans', filters],
-    queryFn: () => scansApi.list(filters),
+  const page = pageFromParams(searchParams);
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['scans', filters, page],
+    queryFn: () => scansApi.list({ ...filters, page }),
     refetchInterval: (query) => {
       const data = query.state.data;
-      // Auto-refresh every 5 seconds if any scan is active
-      const hasActiveScan = data?.some(
+      // Auto-refresh every 5 seconds if any scan on this page is active
+      const hasActiveScan = data?.results.some(
         (scan) => scan.status === 'queued' || scan.status === 'in_progress'
       );
       return hasActiveScan ? 5000 : false;
     },
   });
 
+  const scans = data?.results ?? [];
+  const totalScans = data?.count ?? 0;
+
+  const handlePageChange = (nextPage: number) => {
+    setSearchParams(withPage(searchParams, nextPage));
+    // A selection only ever covers the rows on screen.
+    setSelectedScans(new Set());
+  };
+
   const bulkDeleteMutation = useMutation({
     mutationFn: async (ids: number[]) => {
       await Promise.all(ids.map(id => scansApi.delete(id)));
     },
-    onSuccess: () => {
+    onSuccess: (_, ids) => {
       queryClient.invalidateQueries({ queryKey: ['scans'] });
       setSelectedScans(new Set());
+      // Deleting every row of the last page would leave an empty page behind.
+      if (ids.length >= scans.length && page > 1) {
+        handlePageChange(page - 1);
+      }
     },
   });
 
@@ -100,6 +117,7 @@ export const Scans: React.FC = () => {
   const handleRemoveFilter = (key: string) => {
     const newParams = new URLSearchParams(searchParams);
     newParams.delete(key);
+    newParams.delete('page'); // a different result set starts at page 1
     setSearchParams(newParams);
     setFilterForm({ ...filterForm, [key]: '' });
   };
@@ -325,6 +343,7 @@ export const Scans: React.FC = () => {
           </Link>
         </div>
       ) : (
+        <>
         <div className="bg-card border border-border rounded-lg overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full">
@@ -430,6 +449,8 @@ export const Scans: React.FC = () => {
             </table>
           </div>
         </div>
+        <Pagination page={page} count={totalScans} onPageChange={handlePageChange} />
+        </>
       )}
     </div>
   );

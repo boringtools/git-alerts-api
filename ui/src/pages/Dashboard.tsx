@@ -3,24 +3,36 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { scansApi, findingsApi } from '@/services/api';
 
+const RECENT_ITEMS = 5;
+
 export const Dashboard: React.FC = () => {
-  const { data: scans = [], isLoading: scansLoading } = useQuery({
-    queryKey: ['scans'],
-    queryFn: () => scansApi.list(),
+  // The lists are paginated, so totals come from the API's `count`, not from
+  // the length of a page. Each query asks for only the rows it shows.
+  const { data: scansPage, isLoading: scansLoading } = useQuery({
+    queryKey: ['scans', 'dashboard', 'recent'],
+    queryFn: () => scansApi.list({ page_size: RECENT_ITEMS }),
   });
 
-  const { data: findings = [], isLoading: findingsLoading } = useQuery({
-    queryKey: ['findings'],
-    queryFn: () => findingsApi.list(),
+  const { data: findingsPage, isLoading: findingsLoading } = useQuery({
+    queryKey: ['findings', 'dashboard', 'recent'],
+    queryFn: () => findingsApi.list({ page_size: RECENT_ITEMS }),
   });
 
-  const totalScans = scans.length;
-  const totalFindings = findings.length;
-  const activeScans = scans.filter(
-    (scan) => scan.status === 'in_progress' || scan.status === 'queued'
-  ).length;
-  const recentScans = scans.slice(0, 5);
-  const recentFindings = findings.slice(0, 5);
+  const { data: queuedScans } = useQuery({
+    queryKey: ['scans', 'dashboard', 'count', 'queued'],
+    queryFn: () => scansApi.list({ status: 'queued', page_size: 1 }),
+  });
+
+  const { data: runningScans } = useQuery({
+    queryKey: ['scans', 'dashboard', 'count', 'in_progress'],
+    queryFn: () => scansApi.list({ status: 'in_progress', page_size: 1 }),
+  });
+
+  const totalScans = scansPage?.count ?? 0;
+  const totalFindings = findingsPage?.count ?? 0;
+  const activeScans = (queuedScans?.count ?? 0) + (runningScans?.count ?? 0);
+  const recentScans = scansPage?.results ?? [];
+  const recentFindings = findingsPage?.results ?? [];
 
   const getStatusBadge = (status: string) => {
     const styles = {

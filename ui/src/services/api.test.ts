@@ -67,6 +67,12 @@ describe('scansApi', () => {
     expect(http.get).toHaveBeenCalledWith('/scans/?value=org%3Aacme+password%26x%3D1');
   });
 
+  it('list asks for a page and a page size', async () => {
+    await scansApi.list({ status: 'queued', page: 3, page_size: 5 });
+
+    expect(http.get).toHaveBeenCalledWith('/scans/?status=queued&page=3&page_size=5');
+  });
+
   it('get, create and delete use the scan routes', async () => {
     await scansApi.get(7);
     await scansApi.create({ type: 'org_repos', value: 'acme' });
@@ -78,8 +84,6 @@ describe('scansApi', () => {
   });
 
   it('getFindings asks for a page of the scan findings', async () => {
-    // B8 (pinned): this call is typed as a paginated object and sends ?page=,
-    // but the API has no pagination and returns a plain array.
     await scansApi.getFindings(7);
     await scansApi.getFindings(7, 3);
 
@@ -116,6 +120,12 @@ describe('findingsApi', () => {
       '/findings/?type=AWS&value=AKIA&email=dev%40acme.test&repository=acme%2Fapp' +
         '&scan=7&validated=true&created_at=2026-01-01',
     );
+  });
+
+  it('list asks for a page and a page size', async () => {
+    await findingsApi.list({ scan: 7, page: 2, page_size: 5 });
+
+    expect(http.get).toHaveBeenCalledWith('/findings/?scan=7&page=2&page_size=5');
   });
 
   it('get, update and delete use the finding routes', async () => {
