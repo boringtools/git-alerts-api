@@ -160,3 +160,25 @@ See `.env.example` for all available environment variables. Key variables includ
 - `ENCRYPTION_KEY` - Fernet encryption key for token storage
 - `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` - Database configuration
 - `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND` - Redis configuration
+
+## Testing
+
+The tests need a running PostgreSQL (the suite creates and drops its own `test_` database) and nothing else. No Redis, no TruffleHog binary and no environment file: `api/settings_test.py` supplies safe defaults, and all GitHub, Slack and TruffleHog calls are faked.
+
+```bash
+uv sync
+uv run pytest            # run everything
+uv run pytest --cov      # with a coverage report
+```
+
+Things to know before you open a pull request:
+
+- CI runs the same command and fails below 95% coverage. New code needs tests.
+- `api/tests/test_auth_required.py` checks that every route rejects requests without credentials. A new view needs `permission_classes = [IsAuthenticated]`, or an entry in `PUBLIC_ROUTES` if it is meant to be public.
+- `api/tests/test_openapi_snapshot.py` compares the API schema to a committed snapshot. If you changed a route or a field on purpose, regenerate it and commit the result:
+
+  ```bash
+  UPDATE_SNAPSHOTS=1 uv run pytest api/tests/test_openapi_snapshot.py
+  ```
+
+- Tests marked `xfail` describe known bugs (their reason starts with an ID such as `B2`). When you fix one, remove the mark in the same pull request. The suite fails if an `xfail` test starts passing.
