@@ -57,3 +57,19 @@ Configure the MCP server in your MCP client (e.g., Claude Desktop, Cursor):
   }
 }
 ```
+
+## Testing
+
+The tests need no running GitAlerts API. All HTTP calls are faked.
+
+```bash
+uv sync
+uv run pytest            # run everything
+uv run pytest --cov      # with a coverage report
+```
+
+Things to know before you open a pull request:
+
+- CI fails below 95% coverage.
+- `tests/test_tools.py` holds one row per tool with the API route and body it must send. Add a row when you add a tool.
+- `tests/test_registration.py` freezes the tool names and argument names. Renaming or removing one breaks existing MCP clients, so update that list only when the break is intended.
