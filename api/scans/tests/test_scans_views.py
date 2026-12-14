@@ -184,20 +184,67 @@ class TestList:
         response = auth_client.get("/scans/")
 
         assert response.status_code == 200
-        assert [row["id"] for row in response.json()] == [mine.id]
+        assert [row["id"] for row in response.json()["results"]] == [mine.id]
+        assert response.json()["count"] == 1
 
     def test_newest_scan_comes_first(self, auth_client, user, make_scan):
         first = make_scan(user, value="first")
         second = make_scan(user, value="second")
 
-        ids = [row["id"] for row in auth_client.get("/scans/").json()]
+        ids = [row["id"] for row in auth_client.get("/scans/").json()["results"]]
 
         assert ids == [second.id, first.id]
 
-    def test_response_is_a_plain_list(self, auth_client, scan):
-        """B8 (pinned): no pagination class is configured, so list endpoints return
-        a bare array. The UI types the scan findings call as a paginated object."""
-        assert isinstance(auth_client.get("/scans/").json(), list)
+    def test_response_is_paginated(self, auth_client, scan):
+        body = auth_client.get("/scans/").json()
+
+        assert set(body) == {"count", "next", "previous", "results"}
+        assert body["count"] == 1
+        assert body["next"] is None
+        assert body["previous"] is None
+
+    def test_pages_hold_25_scans_by_default(self, auth_client, user, make_scan):
+        for index in range(30):
+            make_scan(user, value=f"org-{index}")
+
+        first = auth_client.get("/scans/").json()
+        second = auth_client.get("/scans/?page=2").json()
+
+        assert first["count"] == 30
+        assert len(first["results"]) == 25
+        assert first["next"].endswith("/scans/?page=2")
+        assert len(second["results"]) == 5
+        assert second["next"] is None
+        seen = [row["id"] for row in first["results"] + second["results"]]
+        assert len(set(seen)) == 30  # no scan is repeated or lost between pages
+
+    def test_page_size_can_be_chosen_up_to_the_maximum(self, auth_client, user, make_scan):
+        for index in range(105):
+            make_scan(user, value=f"org-{index}")
+
+        assert len(auth_client.get("/scans/?page_size=5").json()["results"]) == 5
+        assert len(auth_client.get("/scans/?page_size=1000").json()["results"]) == 100
+
+    def test_filters_are_kept_in_the_next_link(self, auth_client, user, make_scan):
+        for index in range(30):
+            make_scan(user, value=f"org-{index}", status=Scan.ScanStatus.COMPLETED)
+
+        body = auth_client.get("/scans/?status=completed").json()
+
+        assert "status=completed" in body["next"]
+        assert "page=2" in body["next"]
+
+    def test_a_page_past_the_end_is_404(self, auth_client, scan):
+        assert auth_client.get("/scans/?page=2").status_code == 404
+
+    def test_count_never_includes_another_users_scans(
+        self, auth_client, user, other_user, make_scan
+    ):
+        make_scan(user)
+        for index in range(3):
+            make_scan(other_user, value=f"theirs-{index}")
+
+        assert auth_client.get("/scans/").json()["count"] == 1
 
     @pytest.mark.parametrize(
         "query, expected",
@@ -212,7 +259,7 @@ class TestList:
         make_scan(user, value="done", status=Scan.ScanStatus.COMPLETED)
         make_scan(user, value="code", type=Scan.ScanTypes.SEARCH_CODE)
 
-        rows = auth_client.get(f"/scans/?{query}").json()
+        rows = auth_client.get(f"/scans/?{query}").json()["results"]
 
         assert {row["value"] for row in rows} == expected
 
@@ -220,7 +267,7 @@ class TestList:
         make_scan(user, value="acme")
         make_scan(user, value="globex")
 
-        rows = auth_client.get("/scans/?search=glob").json()
+        rows = auth_client.get("/scans/?search=glob").json()["results"]
 
         assert [row["value"] for row in rows] == ["globex"]
 
@@ -228,7 +275,7 @@ class TestList:
         make_scan(user, value="acme", type=Scan.ScanTypes.ORG_REPOS)
         make_scan(user, value="globex", type=Scan.ScanTypes.SEARCH_CODE)
 
-        rows = auth_client.get("/scans/?search=search_code").json()
+        rows = auth_client.get("/scans/?search=search_code").json()["results"]
 
         assert [row["value"] for row in rows] == ["globex"]
 
@@ -237,8 +284,8 @@ class TestList:
         make_scan(user, value="a", status=Scan.ScanStatus.COMPLETED)
         make_scan(user, value="c", status=Scan.ScanStatus.FAILED)
 
-        ascending = auth_client.get("/scans/?ordering=status").json()
-        descending = auth_client.get("/scans/?ordering=-status").json()
+        ascending = auth_client.get("/scans/?ordering=status").json()["results"]
+        descending = auth_client.get("/scans/?ordering=-status").json()["results"]
 
         assert [row["status"] for row in ascending] == ["completed", "failed", "queued"]
         assert [row["status"] for row in descending] == ["queued", "failed", "completed"]
@@ -249,7 +296,7 @@ class TestList:
         first = make_scan(user, value="first")
         second = make_scan(user, value="second")
 
-        rows = auth_client.get("/scans/?ordering=user__password").json()
+        rows = auth_client.get("/scans/?ordering=user__password").json()["results"]
 
         assert [row["id"] for row in rows] == [second.id, first.id]  # default order
 
@@ -293,10 +340,21 @@ class TestScanFindings:
         response = auth_client.get(f"/scans/{first.id}/findings/")
 
         assert response.status_code == 200
-        assert [row["id"] for row in response.json()] == [wanted.id]
+        assert [row["id"] for row in response.json()["results"]] == [wanted.id]
+
+    def test_findings_of_a_scan_are_paginated(self, auth_client, scan, make_finding):
+        for index in range(30):
+            make_finding(scan, value=f"secret-{index}")
+
+        first = auth_client.get(f"/scans/{scan.id}/findings/").json()
+        second = auth_client.get(f"/scans/{scan.id}/findings/?page=2").json()
+
+        assert first["count"] == 30
+        assert len(first["results"]) == 25
+        assert len(second["results"]) == 5
 
     def test_scan_without_findings_gives_an_empty_list(self, auth_client, scan):
-        assert auth_client.get(f"/scans/{scan.id}/findings/").json() == []
+        assert auth_client.get(f"/scans/{scan.id}/findings/").json()["results"] == []
 
 
 class TestTenantIsolation:
@@ -316,7 +374,7 @@ class TestTenantIsolation:
         assert finding.value not in response.content.decode()
 
     def test_filtering_cannot_reveal_another_users_scans(self, other_client, scan):
-        assert other_client.get(f"/scans/?value={scan.value}").json() == []
+        assert other_client.get(f"/scans/?value={scan.value}").json()["results"] == []
 
     def test_search_cannot_reveal_another_users_scans(self, other_client, scan):
-        assert other_client.get(f"/scans/?search={scan.value}").json() == []
+        assert other_client.get(f"/scans/?search={scan.value}").json()["results"] == []

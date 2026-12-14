@@ -132,6 +132,11 @@ class TestList:
 
         assert [row["id"] for row in response.json()] == [mine.id]
 
+    def test_response_is_a_plain_list(self, auth_client):
+        """Only scans and findings are paginated. Integrations and ignore rules
+        are small, bounded lists and stay plain arrays."""
+        assert auth_client.get("/integrations/").json() == []
+
 
 class TestValidate:
     def test_queues_validation_for_the_callers_integration(

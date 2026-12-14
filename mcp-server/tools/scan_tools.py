@@ -1,20 +1,32 @@
 from utils.api_client import get_client
+from utils.pagination import page_params, paged_result
 
 
-def list_all_scans() -> dict:
+def list_all_scans(page: int = 1, page_size: int = None) -> dict:
     """
-    List all scans from GitAlerts
+    List scans from GitAlerts, newest first, one page at a time
+
+    Args:
+        page: Page number to fetch, starting at 1 (default: 1)
+        page_size: Results per page, 1 to 100 (default: 25)
 
     Returns:
-        dict: Dictionary containing 'scans' key with list of all scans and their details including status, type, findings count, etc.
+        dict: Dictionary containing:
+            - scans: list of scans on this page with status, type, findings count, etc.
+            - count: total number of matching scans across all pages
+            - page: the page number that was returned
+            - next_page: the next page number to request, or None on the last page
     """
+    params = page_params(page, page_size)
+
     try:
         client = get_client()
         response = client.request(
             method="GET",
             path="/scans/",
+            params=params,
         )
-        return {"scans": response}
+        return paged_result("scans", response, page)
     except Exception as e:
         raise Exception(f"Failed to list scans: {str(e)}")
 
@@ -100,19 +112,29 @@ def delete_scan(id: int) -> dict:
         raise Exception(f"Failed to delete scan ID {id}: {str(e)}")
 
 
-def get_scan_findings(id: int) -> dict:
+def get_scan_findings(id: int, page: int = 1, page_size: int = None) -> dict:
     """
-    Get all findings for a specific scan
+    Get the findings for a specific scan, one page at a time
 
     Args:
         id: The ID of the scan to get findings for
+        page: Page number to fetch, starting at 1 (default: 1)
+        page_size: Results per page, 1 to 100 (default: 25)
 
     Returns:
-        dict: Dictionary containing 'findings' key with list of findings associated with the scan, including severity, description, repository info, etc.
+        dict: Dictionary containing:
+            - findings: list of findings on this page, including description, repository info, etc.
+            - count: total number of matching findings across all pages
+            - page: the page number that was returned
+            - next_page: the next page number to request, or None on the last page
     """
+    params = page_params(page, page_size)
+
     try:
         client = get_client()
-        response = client.request(method="GET", path=f"/scans/{id}/findings/")
-        return {"findings": response}
+        response = client.request(
+            method="GET", path=f"/scans/{id}/findings/", params=params
+        )
+        return paged_result("findings", response, page)
     except Exception as e:
         raise Exception(f"Failed to get findings for scan ID {id}: {str(e)}")
