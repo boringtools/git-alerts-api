@@ -1,4 +1,4 @@
-from utils.api_client import GitAlertsAPIClient
+from utils.api_client import get_client
 
 
 def get_settings() -> dict:
@@ -13,7 +13,7 @@ def get_settings() -> dict:
             - updated_at: Last update timestamp
     """
     try:
-        client = GitAlertsAPIClient()
+        client = get_client()
         response = client.request(method="GET", path="/settings/")
         return response
     except Exception as e:
@@ -48,7 +48,7 @@ def update_settings(
         update_settings(org_repos_only=True)
     """
     try:
-        client = GitAlertsAPIClient()
+        client = get_client()
         data = {}
 
         if skip_recent_days is not None:

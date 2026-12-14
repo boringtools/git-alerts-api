@@ -1,4 +1,4 @@
-from utils.api_client import GitAlertsAPIClient
+from utils.api_client import get_client
 
 
 def list_all_scans() -> dict:
@@ -9,7 +9,7 @@ def list_all_scans() -> dict:
         dict: Dictionary containing 'scans' key with list of all scans and their details including status, type, findings count, etc.
     """
     try:
-        client = GitAlertsAPIClient()
+        client = get_client()
         response = client.request(
             method="GET",
             path="/scans/",
@@ -30,7 +30,7 @@ def fetch_scan_details(id: int) -> dict:
         dict: return scan details
     """
     try:
-        client = GitAlertsAPIClient()
+        client = get_client()
         response = client.request(method="GET", path=f"/scans/{id}/")
         return response
     except Exception as e:
@@ -71,7 +71,7 @@ def create_scan(type: str, value: str) -> dict:
         )
 
     try:
-        client = GitAlertsAPIClient()
+        client = get_client()
         response = client.request(
             method="POST", path="/scans/", json={"type": type, "value": value}
         )
@@ -93,7 +93,7 @@ def delete_scan(id: int) -> dict:
         dict: Response confirming deletion
     """
     try:
-        client = GitAlertsAPIClient()
+        client = get_client()
         response = client.request(method="DELETE", path=f"/scans/{id}/")
         return {"success": True, "message": f"Scan {id} deleted successfully"}
     except Exception as e:
@@ -111,7 +111,7 @@ def get_scan_findings(id: int) -> dict:
         dict: Dictionary containing 'findings' key with list of findings associated with the scan, including severity, description, repository info, etc.
     """
     try:
-        client = GitAlertsAPIClient()
+        client = get_client()
         response = client.request(method="GET", path=f"/scans/{id}/findings/")
         return {"findings": response}
     except Exception as e:

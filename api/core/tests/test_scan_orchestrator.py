@@ -168,15 +168,10 @@ class TestDiscovery:
         assert scan.total_repositories == 0
         assert scan.scanned_repositories == 0
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="B6: an unknown scan type leaves `repos` unbound and fails with "
-        "UnboundLocalError instead of a clear error",
-    )
     def test_unknown_scan_type_fails_with_a_clear_error(self, user, make_scan):
         scan = make_scan(user, type="search_gists")
 
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Unsupported scan type: search_gists"):
             run_scan(scan, repos=[repo(APP)])
 
 
@@ -234,11 +229,6 @@ class TestCounters:
         assert scan.scanned_repositories == 1
         assert scan.ignored_repositories == 1
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="B5: ignored_repositories is computed from the raw result count, "
-        "so duplicate search hits are reported as ignored repositories",
-    )
     def test_duplicate_hits_are_not_counted_as_ignored(self, user, make_scan):
         scan = make_scan(user, type=Scan.ScanTypes.SEARCH_CODE, value="acme")
 
@@ -246,6 +236,17 @@ class TestCounters:
 
         assert scan.total_repositories == 1
         assert scan.ignored_repositories == 0
+
+    def test_counters_add_up_with_duplicates_and_a_skipped_repository(self, user, make_scan):
+        history(LIB, RepoScanHistory.ScanStatus.COMPLETED, days_ago=1)
+        scan = make_scan(user, type=Scan.ScanTypes.SEARCH_CODE, value="acme")
+
+        run_scan(scan, repos=[nested_repo(APP)] * 3 + [nested_repo(LIB)] * 4)
+
+        assert scan.total_repositories == 2
+        assert scan.scanned_repositories == 1
+        assert scan.ignored_repositories == 1
+        assert scan.total_repositories == scan.scanned_repositories + scan.ignored_repositories
 
 
 class TestSkipWindow:

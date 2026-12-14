@@ -1,4 +1,4 @@
-from utils.api_client import GitAlertsAPIClient
+from utils.api_client import get_client
 
 
 def list_integrations() -> dict:
@@ -15,7 +15,7 @@ def list_integrations() -> dict:
             - created_at, updated_at: Timestamps
     """
     try:
-        client = GitAlertsAPIClient()
+        client = get_client()
         response = client.request(method="GET", path="/integrations/")
         return {"integrations": response}
     except Exception as e:
@@ -40,7 +40,7 @@ def validate_integration(id: int) -> dict:
         - If validation fails, check the 'error_message' field for details
     """
     try:
-        client = GitAlertsAPIClient()
+        client = get_client()
         response = client.request(method="POST", path=f"/integrations/{id}/validate/")
         return response
     except Exception as e:

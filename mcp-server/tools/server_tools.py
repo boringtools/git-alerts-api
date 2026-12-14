@@ -1,5 +1,5 @@
 from datetime import datetime
-from utils.api_client import GitAlertsAPIClient
+from utils.api_client import get_client
 
 
 def health_check() -> dict:
@@ -18,7 +18,7 @@ def health_check() -> dict:
     api_error = None
 
     try:
-        client = GitAlertsAPIClient()
+        client = get_client()
         api_response = client.request(method="GET", path="/")
         api_info = api_response
     except Exception as e:
