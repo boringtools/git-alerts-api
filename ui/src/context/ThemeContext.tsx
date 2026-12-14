@@ -4,6 +4,7 @@ import {
   THEME_STORAGE_KEY,
   applyTheme,
   getStoredTheme,
+  getSystemTheme,
   resolveTheme,
 } from '@/lib/theme';
 import type { ResolvedTheme, Theme } from '@/lib/theme';
@@ -20,6 +21,7 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
+// eslint-disable-next-line react-refresh/only-export-components -- the hook lives beside its provider
 export const useTheme = () => {
   const context = useContext(ThemeContext);
   if (!context) {
@@ -30,21 +32,20 @@ export const useTheme = () => {
 
 export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [theme, setThemeState] = useState<Theme>(getStoredTheme);
-  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => resolveTheme(getStoredTheme()));
+  const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(getSystemTheme);
+  const resolvedTheme: ResolvedTheme = theme === 'system' ? systemTheme : theme;
 
   useEffect(() => {
-    setResolvedTheme(applyTheme(theme));
+    applyTheme(resolvedTheme);
+  }, [resolvedTheme]);
 
+  useEffect(() => {
     // While following the OS, react to it switching (e.g. at sunset) without a reload.
     const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleSystemChange = () => {
-      if (theme === 'system') {
-        setResolvedTheme(applyTheme('system'));
-      }
-    };
+    const handleSystemChange = () => setSystemTheme(getSystemTheme());
     media.addEventListener('change', handleSystemChange);
     return () => media.removeEventListener('change', handleSystemChange);
-  }, [theme]);
+  }, []);
 
   const setTheme = useCallback((next: Theme) => {
     try {

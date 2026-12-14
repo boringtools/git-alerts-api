@@ -93,11 +93,8 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - name: Install dependencies
         run: npm ci
-      # Not blocking yet: main has 15 lint errors that predate the test suite.
-      # Remove continue-on-error once they are fixed.
       - name: Lint
         run: npm run lint
-        continue-on-error: true
       - name: Build
         run: npm run build
       - name: Run tests

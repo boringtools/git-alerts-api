@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 import { authApi } from '@/services/api';
 import type { LoginCredentials, TokenResponse, User } from '@/types';
@@ -13,6 +13,7 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+// eslint-disable-next-line react-refresh/only-export-components -- the hook lives beside its provider
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (!context) {
@@ -21,33 +22,33 @@ export const useAuth = () => {
   return context;
 };
 
+// Check if user is already logged in
+const readStoredUser = (): User | null => {
+  const token = localStorage.getItem('access_token');
+  const storedUser = localStorage.getItem('user');
+
+  if (token && storedUser) {
+    try {
+      return JSON.parse(storedUser);
+    } catch (error) {
+      console.error('Failed to parse stored user data:', error);
+      // Clear invalid data
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
+      localStorage.removeItem('user');
+    }
+  }
+  return null;
+};
+
 interface AuthProviderProps {
   children: ReactNode;
 }
 
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    // Check if user is already logged in
-    const token = localStorage.getItem('access_token');
-    const storedUser = localStorage.getItem('user');
-
-    if (token && storedUser) {
-      try {
-        const userData = JSON.parse(storedUser);
-        setUser(userData);
-      } catch (error) {
-        console.error('Failed to parse stored user data:', error);
-        // Clear invalid data
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
-        localStorage.removeItem('user');
-      }
-    }
-    setIsLoading(false);
-  }, []);
+  // The stored session is read during the first render, so there is no loading phase.
+  const [user, setUser] = useState<User | null>(readStoredUser);
+  const isLoading = false;
 
   const login = async (credentials: LoginCredentials) => {
     try {

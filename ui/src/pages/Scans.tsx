@@ -147,7 +147,7 @@ export const Scans: React.FC = () => {
 
   // Get active filter labels
   const activeFilters = Object.entries(filters)
-    .filter(([_, value]) => value !== undefined)
+    .filter(([, value]) => value !== undefined)
     .map(([key, value]) => `${key}: ${value}`);
 
   return (

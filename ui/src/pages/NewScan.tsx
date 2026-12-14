@@ -3,6 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { scansApi } from '@/services/api';
 import type { ScanType } from '@/types';
+import type { AxiosError } from 'axios';
+
+// What the API sends back on a rejected scan: a plain message or per-field errors.
+type ApiErrorBody =
+  | string
+  | { non_field_errors?: string[]; detail?: string; [field: string]: string | string[] | undefined };
 
 const SCAN_TYPES: { value: ScanType; label: string; description: string }[] = [
   {
@@ -125,7 +131,7 @@ export const NewScan: React.FC = () => {
             </p>
             <p className="text-sm text-destructive">
               {(() => {
-                const error = createScanMutation.error as any;
+                const error = createScanMutation.error as AxiosError<ApiErrorBody> | null;
                 if (error?.response?.data) {
                   // Handle validation errors
                   const data = error.response.data;

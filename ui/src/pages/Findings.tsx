@@ -4,11 +4,12 @@ import { useSearchParams } from 'react-router-dom';
 import { findingsApi } from '@/services/api';
 import { Pagination } from '@/components/Pagination';
 import { pageFromParams, withPage } from '@/lib/pagination';
+import type { Finding } from '@/types';
 
 export const Findings: React.FC = () => {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [selectedFinding, setSelectedFinding] = useState<any>(null);
+  const [selectedFinding, setSelectedFinding] = useState<Finding | null>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [selectedFindings, setSelectedFindings] = useState<Set<number>>(new Set());
 
@@ -78,7 +79,7 @@ export const Findings: React.FC = () => {
   });
 
   const updateFindingMutation = useMutation({
-    mutationFn: ({ id, data }: { id: number; data: Partial<any> }) => findingsApi.update(id, data),
+    mutationFn: ({ id, data }: { id: number; data: Partial<Finding> }) => findingsApi.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['findings'] });
     },
@@ -90,7 +91,7 @@ export const Findings: React.FC = () => {
     }
   };
 
-  const handleToggleValidated = (finding: any) => {
+  const handleToggleValidated = (finding: Finding) => {
     updateFindingMutation.mutate(
       { id: finding.id, data: { validated: !finding.validated } },
       {
@@ -167,7 +168,7 @@ export const Findings: React.FC = () => {
 
   // Get active filter labels
   const activeFilters = Object.entries(filters)
-    .filter(([_, value]) => value !== undefined)
+    .filter(([, value]) => value !== undefined)
     .map(([key, value]) => `${key}: ${value}`);
 
   return (
