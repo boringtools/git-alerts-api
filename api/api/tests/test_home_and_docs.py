@@ -1,6 +1,9 @@
 """Login, the token lifecycle, API docs and the throttle setting."""
+from datetime import timedelta
+
 import pytest
 from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import AccessToken
 
 pytestmark = pytest.mark.django_db
 
@@ -47,7 +50,7 @@ class TestTokens:
         client = APIClient()
         client.credentials(HTTP_AUTHORIZATION=f"Bearer {login().json()['refresh']}")
 
-        assert client.get("/scans/").status_code in (401, 403)
+        assert client.get("/scans/").status_code == 401
 
     def test_invalid_refresh_token_is_rejected(self, user):
         response = APIClient().post(
@@ -56,23 +59,42 @@ class TestTokens:
 
         assert response.status_code == 401
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="B15: SessionAuthentication is listed first, so DRF answers 403 "
-        "instead of 401 for a missing or expired token. The UI only refreshes "
-        "its access token on 401, so an expired session never recovers.",
-    )
-    def test_expired_or_invalid_access_token_answers_401(self, user):
+    def test_invalid_access_token_answers_401(self, user):
         client = APIClient()
         client.credentials(HTTP_AUTHORIZATION="Bearer not-a-real-token")
 
         assert client.get("/scans/").status_code == 401
 
+    def test_expired_access_token_answers_401_so_the_ui_can_refresh(self, user):
+        """The UI refreshes its access token only when it sees a 401. A 403 here
+        would leave a user with an expired token stuck until they log in again."""
+        token = AccessToken.for_user(user)
+        token.set_exp(lifetime=-timedelta(minutes=1))
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+
+        response = client.get("/scans/")
+
+        assert response.status_code == 401
+        assert response.json()["code"] == "token_not_valid"
+        assert response.headers["WWW-Authenticate"].startswith("Bearer")
+
+    def test_missing_token_answers_401(self, anon_client):
+        assert anon_client.get("/scans/").status_code == 401
+
+    def test_jwt_authentication_stays_first(self):
+        """DRF takes the 401-or-403 decision from the first authentication class."""
+        from api import settings as production
+
+        assert production.REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"][0] == (
+            "rest_framework_simplejwt.authentication.JWTAuthentication"
+        )
+
 
 class TestDocs:
     @pytest.mark.parametrize("path", ["/api/schema/", "/api/docs/"])
     def test_docs_need_a_signed_in_user(self, anon_client, path):
-        assert anon_client.get(path).status_code in (401, 403)
+        assert anon_client.get(path).status_code == 401
 
     @pytest.mark.parametrize("path", ["/api/schema/", "/api/docs/"])
     def test_docs_are_served_to_a_signed_in_user(self, auth_client, path):

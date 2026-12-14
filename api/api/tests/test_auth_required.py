@@ -72,7 +72,7 @@ def test_route_discovery_finds_the_api():
 def test_route_rejects_requests_without_credentials(path, method):
     response = getattr(APIClient(), method)(path)
 
-    assert response.status_code in (401, 403), (
+    assert response.status_code == 401, (
         f"{method.upper()} {path} answered {response.status_code} without credentials. "
         "Add permission_classes = [IsAuthenticated] to the view, or list the route "
         "in PUBLIC_ROUTES if it is meant to be public."
@@ -85,4 +85,4 @@ def test_route_rejects_an_invalid_bearer_token(path):
     client = APIClient()
     client.credentials(HTTP_AUTHORIZATION="Bearer not-a-real-token")
 
-    assert client.get(path).status_code in (401, 403)
+    assert client.get(path).status_code == 401

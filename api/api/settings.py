@@ -107,9 +107,12 @@ AUTH_PASSWORD_VALIDATORS = [
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 
+    # Order matters: DRF builds the "not authenticated" response from the first
+    # class. JWT first gives 401 + WWW-Authenticate, which is what tells the UI
+    # to refresh its access token. Session first would turn that into a 403.
     "DEFAULT_AUTHENTICATION_CLASSES": (
-        "rest_framework.authentication.SessionAuthentication",
         "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "rest_framework.authentication.SessionAuthentication",
     ),
 
     "DEFAULT_FILTER_BACKENDS": [
