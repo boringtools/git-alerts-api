@@ -499,18 +499,62 @@ class TestFindings:
 
         assert trufflehog.calls == [(APP, True)]
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="B3: a finding with no author email raises TypeError in "
-        "extract_domain outside the per-repository try block, so one such "
-        "finding fails the whole scan and drops the findings after it",
-    )
     def test_finding_without_an_author_does_not_fail_the_scan(self, scan):
         findings = [th_finding(author=None), th_finding(value="second-secret")]
 
         run_scan(scan, repos=[repo(APP)], results={APP: findings})
 
         assert Finding.objects.filter(value="second-secret").exists()
+        assert scan.total_findings == 2
+
+    def test_finding_without_an_author_is_still_saved(self, scan):
+        """A leaked secret matters even when TruffleHog has no author for it."""
+        run_scan(scan, repos=[repo(APP)], results={APP: [th_finding(author=None)]})
+
+        saved = Finding.objects.get()
+        assert saved.email == ""
+        assert saved.value == "AKIAEXAMPLEEXAMPLE00"
+
+    def test_finding_without_an_author_is_not_hidden_by_a_domain_rule(self, scan):
+        IgnoreFindingDomain.objects.create(domain="acme.test")
+
+        run_scan(scan, repos=[repo(APP)], results={APP: [th_finding(author=None)]})
+
+        assert Finding.objects.count() == 1
+        assert scan.ignored_findings == 0
+
+    def test_finding_without_an_author_still_honours_a_type_rule(self, scan):
+        IgnoreFindingType.objects.create(type="AWS")
+
+        run_scan(scan, repos=[repo(APP)], results={APP: [th_finding(author=None)]})
+
+        assert Finding.objects.count() == 0
+        assert scan.ignored_findings == 1
+
+    def test_finding_without_any_git_metadata_is_saved(self, scan):
+        """Matches what TruffleHogClient returns when SourceMetadata is absent."""
+        bare = {
+            "repository": None,
+            "commit": None,
+            "file": None,
+            "line": None,
+            "author": None,
+            "type": "AWS",
+            "description": None,
+            "value": "AKIAEXAMPLEEXAMPLE00",
+        }
+
+        run_scan(scan, repos=[repo(APP)], results={APP: [bare]})
+
+        saved = Finding.objects.get()
+        assert saved.repository == APP  # falls back to the repository being scanned
+        assert saved.value == "AKIAEXAMPLEEXAMPLE00"
+        assert saved.file == ""
+        assert saved.line is None
+        assert saved.email == ""
+        assert saved.commit_hash == ""
+        assert saved.commit_url is None  # no link is better than a broken one
+        assert saved.description == ""
 
     def test_bare_email_is_not_matched_by_a_domain_rule(self, scan):
         """B4 (pinned, open question): extract_domain only understands
@@ -535,6 +579,7 @@ class TestExtractDomain:
             ("dev@acme.test", ""),  # B4, see above
             ("Dev One", ""),
             ("", ""),
+            (None, ""),
         ],
     )
     def test_extracts_the_lowercased_domain(self, author, domain):
