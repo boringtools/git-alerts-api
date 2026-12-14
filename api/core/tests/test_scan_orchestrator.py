@@ -417,6 +417,23 @@ class TestOrganizationFilter:
 
 
 class TestRepositoryFailure:
+    def test_failed_clone_is_recorded_as_failed_and_retried_next_time(self, user, make_scan):
+        """End to end for B9: a repository TruffleHog could not scan must not be
+        marked clean, and must not be skipped by the next scan."""
+        from core.clients.trufflehog_client import TruffleHogError
+
+        first = make_scan(user, value="first")
+        run_scan(first, repos=[repo(APP)], results={APP: TruffleHogError("exit 1")})
+        assert RepoScanHistory.objects.get(repository=APP).status == (
+            RepoScanHistory.ScanStatus.FAILED
+        )
+
+        second = make_scan(user, value="second")
+        _, trufflehog = run_scan(second, repos=[repo(APP)], results={APP: [th_finding()]})
+
+        assert trufflehog.scanned == {APP}
+        assert second.total_findings == 1
+
     def test_one_failing_repository_does_not_stop_the_scan(self, scan):
         results = {APP: RuntimeError("trufflehog crashed"), LIB: [th_finding(repository=LIB)]}
 

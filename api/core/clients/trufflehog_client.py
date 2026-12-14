@@ -5,6 +5,12 @@ from logging import getLogger
 logger = getLogger(__name__)
 
 
+class TruffleHogError(Exception):
+    """Raised when TruffleHog could not scan a repository"""
+
+    pass
+
+
 class TruffleHogClient:
     """TruffleHog client for scanning secrets in the repositories"""
 
@@ -38,9 +44,26 @@ class TruffleHogClient:
                 tf_command, check=False, timeout=600, capture_output=True, text=True
             )
 
+            # A non-zero exit means the scan did not run to the end, for example
+            # because the clone failed. Reporting that as "no findings" would mark
+            # an unscanned repository as clean.
+            if tf_command_output.returncode != 0:
+                raise TruffleHogError(
+                    f"trufflehog exited with code {tf_command_output.returncode}"
+                )
+
             for line in tf_command_output.stdout.splitlines():
                 if line.strip():
-                    finding_data = json.loads(line.strip())
+                    try:
+                        finding_data = json.loads(line.strip())
+                    except json.JSONDecodeError:
+                        # One stray line must not discard the real findings.
+                        logger.warning(
+                            f"event=trufflehog_output_line_skipped repository={repository_url}"
+                        )
+                        continue
+                    if not isinstance(finding_data, dict):
+                        continue
                     metadata = (
                         finding_data.get("SourceMetadata", {})
                         .get("Data", {})
