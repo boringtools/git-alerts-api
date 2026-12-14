@@ -1,0 +1,165 @@
+"""TruffleHog wrapper: how the binary is invoked and how its output is parsed.
+`subprocess.run` is patched, the real binary never runs."""
+import json
+import subprocess
+from types import SimpleNamespace
+
+import pytest
+
+from core.clients.trufflehog_client import TruffleHogClient
+
+REPO = "https://github.com/acme/app"
+
+
+def th_line(**overrides):
+    """One line of `trufflehog git --json` output."""
+    data = {
+        "SourceMetadata": {
+            "Data": {
+                "Git": {
+                    "repository": REPO,
+                    "commit": "a" * 40,
+                    "file": "config/settings.py",
+                    "line": 12,
+                    "email": "Dev One <dev@acme.test>",
+                }
+            }
+        },
+        "DetectorName": "AWS",
+        "DetectorDescription": "AWS access key",
+        "Raw": "AKIAEXAMPLEEXAMPLE00",
+        "Verified": True,
+    }
+    data.update(overrides)
+    return json.dumps(data)
+
+
+@pytest.fixture
+def run(monkeypatch):
+    """Patch subprocess.run. Set `run.stdout` / `run.returncode` / `run.error`."""
+    state = SimpleNamespace(calls=[], stdout="", stderr="", returncode=0, error=None)
+
+    def fake_run(command, **kwargs):
+        state.calls.append((command, kwargs))
+        if state.error:
+            raise state.error
+        return SimpleNamespace(
+            stdout=state.stdout, stderr=state.stderr, returncode=state.returncode
+        )
+
+    monkeypatch.setattr("core.clients.trufflehog_client.subprocess.run", fake_run)
+    return state
+
+
+class TestCommand:
+    def test_runs_trufflehog_git_with_json_output(self, run):
+        TruffleHogClient().scan_repository(REPO)
+
+        command, _ = run.calls[0]
+        assert command == ["trufflehog", "git", REPO, "--json", "--only-verified"]
+
+    def test_unverified_scan_drops_the_only_verified_flag(self, run):
+        TruffleHogClient().scan_repository(REPO, only_verified=False)
+
+        command, _ = run.calls[0]
+        assert command == ["trufflehog", "git", REPO, "--json"]
+
+    def test_command_is_an_argument_list_and_never_a_shell_string(self, run):
+        """The repository URL comes from GitHub API data. Passing a list with no
+        shell keeps a hostile value from being interpreted as a command."""
+        hostile = "https://github.com/acme/app; touch /tmp/pwned"
+
+        TruffleHogClient().scan_repository(hostile)
+
+        command, kwargs = run.calls[0]
+        assert isinstance(command, list)
+        assert command[2] == hostile
+        assert not kwargs.get("shell", False)
+
+    def test_run_is_bounded_by_a_timeout(self, run):
+        TruffleHogClient().scan_repository(REPO)
+
+        _, kwargs = run.calls[0]
+        assert kwargs["timeout"] == 600
+        assert kwargs["capture_output"] is True
+        assert kwargs["text"] is True
+
+
+class TestParsing:
+    def test_maps_one_json_line_to_one_finding(self, run):
+        run.stdout = th_line()
+
+        assert TruffleHogClient().scan_repository(REPO) == [
+            {
+                "repository": REPO,
+                "commit": "a" * 40,
+                "file": "config/settings.py",
+                "line": 12,
+                "author": "Dev One <dev@acme.test>",
+                "type": "AWS",
+                "description": "AWS access key",
+                "value": "AKIAEXAMPLEEXAMPLE00",
+            }
+        ]
+
+    def test_parses_every_line_and_skips_blank_ones(self, run):
+        run.stdout = "\n".join([th_line(Raw="one"), "", "   ", th_line(Raw="two")]) + "\n"
+
+        findings = TruffleHogClient().scan_repository(REPO)
+
+        assert [f["value"] for f in findings] == ["one", "two"]
+
+    def test_no_output_means_no_findings(self, run):
+        assert TruffleHogClient().scan_repository(REPO) == []
+
+    def test_missing_git_metadata_gives_none_fields(self, run):
+        run.stdout = json.dumps({"DetectorName": "AWS", "Raw": "secret"})
+
+        assert TruffleHogClient().scan_repository(REPO) == [
+            {
+                "repository": None,
+                "commit": None,
+                "file": None,
+                "line": None,
+                "author": None,
+                "type": "AWS",
+                "description": None,
+                "value": "secret",
+            }
+        ]
+
+
+class TestFailures:
+    def test_timeout_returns_no_findings(self, run):
+        run.error = subprocess.TimeoutExpired(cmd="trufflehog", timeout=600)
+
+        assert TruffleHogClient().scan_repository(REPO) == []
+
+    def test_unexpected_error_is_raised_to_the_caller(self, run):
+        run.error = FileNotFoundError("trufflehog")
+
+        with pytest.raises(FileNotFoundError):
+            TruffleHogClient().scan_repository(REPO)
+
+    @pytest.mark.xfail(
+        strict=True,
+        reason="B9: a non-zero exit (for example a failed clone) is ignored and "
+        "reported as a clean repository with zero findings",
+    )
+    def test_non_zero_exit_is_not_reported_as_a_clean_scan(self, run):
+        run.returncode = 1
+        run.stderr = "fatal: could not read from remote repository"
+
+        with pytest.raises(Exception):
+            TruffleHogClient().scan_repository(REPO)
+
+    @pytest.mark.xfail(
+        strict=True,
+        reason="B9: one non-JSON line on stdout discards every finding for the repository",
+    )
+    def test_a_non_json_line_does_not_discard_the_other_findings(self, run):
+        run.stdout = "\n".join([th_line(Raw="one"), "warning: not json", th_line(Raw="two")])
+
+        findings = TruffleHogClient().scan_repository(REPO)
+
+        assert [f["value"] for f in findings] == ["one", "two"]
