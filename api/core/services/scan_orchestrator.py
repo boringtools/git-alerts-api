@@ -176,20 +176,18 @@ class ScanOrchestrator:
         return filterd_repositories
 
     def is_recently_scanned(self, repo_url: str) -> bool:
-        """Check if repository was recently scanned"""
-        days = timezone.now() - timedelta(days=self.skip_recent_days)
-        last_history = (
-            RepoScanHistory.objects.filter(repository=repo_url)
-            .order_by("-completed_at")
-            .first()
-        )
-        if (
-            last_history
-            and last_history.completed_at
-            and last_history.completed_at > days
-        ):
-            return True
-        return False
+        """Check if repository was successfully scanned within the skip window
+
+        Only COMPLETED rows count. A SKIPPED row must not renew the window, a
+        FAILED scan must be retried, and a STARTED row left by a crashed worker
+        has no completed_at at all.
+        """
+        cutoff = timezone.now() - timedelta(days=self.skip_recent_days)
+        return RepoScanHistory.objects.filter(
+            repository=repo_url,
+            status=RepoScanHistory.ScanStatus.COMPLETED,
+            completed_at__gt=cutoff,
+        ).exists()
 
     def should_ignore_finding(self, finding) -> bool:
         """Ignore findings based on the finding configuration"""

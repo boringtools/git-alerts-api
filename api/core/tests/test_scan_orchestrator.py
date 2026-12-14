@@ -291,11 +291,6 @@ class TestSkipWindow:
         assert record.status == RepoScanHistory.ScanStatus.COMPLETED
         assert record.completed_at is not None
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="B2: a SKIPPED row is stamped with completed_at=now, so every "
-        "skip renews the window and the repository is never scanned again",
-    )
     def test_a_skip_does_not_renew_the_window(self, scan):
         history(APP, RepoScanHistory.ScanStatus.COMPLETED, days_ago=16)
         history(APP, RepoScanHistory.ScanStatus.SKIPPED, days_ago=2)
@@ -304,11 +299,6 @@ class TestSkipWindow:
 
         assert trufflehog.scanned == {APP}
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="B2: a FAILED scan counts as a recent scan, so a repository that "
-        "could not be scanned is skipped for the whole window",
-    )
     def test_a_failed_scan_does_not_start_the_window(self, scan):
         history(APP, RepoScanHistory.ScanStatus.FAILED, days_ago=1)
 
@@ -316,12 +306,6 @@ class TestSkipWindow:
 
         assert trufflehog.scanned == {APP}
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="B2: Postgres sorts NULL completed_at first, so one STARTED row "
-        "left by a crashed worker hides the real history and the repository is "
-        "rescanned on every scan",
-    )
     def test_a_stale_started_row_does_not_hide_a_recent_scan(self, scan):
         history(APP, RepoScanHistory.ScanStatus.COMPLETED, days_ago=1)
         history(APP, RepoScanHistory.ScanStatus.STARTED, days_ago=None)
