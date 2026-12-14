@@ -50,8 +50,9 @@ jobs:
         run: uv sync --frozen
       - name: Check for missing migrations
         run: uv run python manage.py makemigrations --check --dry-run
+      # Coverage was 99% when the suite landed. New code must come with tests.
       - name: Run tests
-        run: uv run pytest --cov --cov-report=term-missing
+        run: uv run pytest --cov --cov-report=term-missing --cov-fail-under=95
 
   mcp:
     name: MCP server tests

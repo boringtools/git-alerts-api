@@ -1,0 +1,244 @@
+"""Finding and ignore-rule endpoints. Findings hold the leaked secret values,
+so the isolation tests here matter most."""
+import pytest
+
+from findings.models import Finding, IgnoreFindingDomain, IgnoreFindingType
+
+pytestmark = pytest.mark.django_db
+
+SECRET = "AKIAEXAMPLEEXAMPLE00"
+
+
+class TestList:
+    def test_lists_only_findings_from_the_callers_scans(
+        self, auth_client, user, other_user, make_scan, make_finding
+    ):
+        mine = make_finding(make_scan(user))
+        make_finding(make_scan(other_user), value="other-users-secret")
+
+        response = auth_client.get("/findings/")
+
+        assert response.status_code == 200
+        assert [row["id"] for row in response.json()] == [mine.id]
+        assert "other-users-secret" not in response.content.decode()
+
+    def test_returns_the_fields_the_ui_and_mcp_server_read(self, auth_client, finding, scan):
+        row = auth_client.get("/findings/").json()[0]
+
+        assert set(row) == {
+            "id",
+            "scan",
+            "repository",
+            "type",
+            "value",
+            "description",
+            "file",
+            "line",
+            "email",
+            "commit_hash",
+            "commit_url",
+            "validated",
+            "created_at",
+            "updated_at",
+        }
+        assert row["scan"] == scan.id
+        assert row["value"] == SECRET
+
+    @pytest.mark.parametrize(
+        "query, expected",
+        [
+            ("type=Github", {"gh"}),
+            ("validated=true", {"gh"}),
+            ("validated=false", {"aws"}),
+            ("repository=https://github.com/acme/lib", {"gh"}),
+            ("email=Dev One <dev@acme.test>", {"aws"}),
+            ("type=Slack", set()),
+        ],
+    )
+    def test_filters(self, auth_client, scan, make_finding, query, expected):
+        make_finding(scan, value="aws")
+        make_finding(
+            scan,
+            value="gh",
+            type="Github",
+            validated=True,
+            repository="https://github.com/acme/lib",
+            email="Other <other@acme.test>",
+        )
+
+        rows = auth_client.get(f"/findings/?{query}").json()
+
+        assert {row["value"] for row in rows} == expected
+
+    def test_filter_by_scan(self, auth_client, user, make_scan, make_finding):
+        first = make_scan(user, value="first")
+        second = make_scan(user, value="second")
+        make_finding(first, value="one")
+        make_finding(second, value="two")
+
+        rows = auth_client.get(f"/findings/?scan={second.id}").json()
+
+        assert [row["value"] for row in rows] == ["two"]
+
+    @pytest.mark.xfail(
+        strict=True,
+        reason="B7: search_fields is declared but SearchFilter is not enabled, "
+        "so ?search= is silently ignored. The MCP list_all_findings tool sends it.",
+    )
+    def test_search(self, auth_client, scan, make_finding):
+        make_finding(scan, value="one", repository="https://github.com/acme/app")
+        make_finding(scan, value="two", repository="https://github.com/acme/billing")
+
+        rows = auth_client.get("/findings/?search=billing").json()
+
+        assert [row["value"] for row in rows] == ["two"]
+
+
+class TestDetail:
+    def test_owner_can_read_a_finding(self, auth_client, finding):
+        response = auth_client.get(f"/findings/{finding.id}/")
+
+        assert response.status_code == 200
+        assert response.json()["value"] == SECRET
+
+    def test_owner_can_mark_a_finding_validated(self, auth_client, finding):
+        response = auth_client.patch(
+            f"/findings/{finding.id}/", {"validated": True}, format="json"
+        )
+
+        assert response.status_code == 200
+        finding.refresh_from_db()
+        assert finding.validated is True
+
+    def test_only_validated_can_be_changed(self, auth_client, finding, user, make_scan):
+        another_scan = make_scan(user, value="another")
+        original = Finding.objects.filter(id=finding.id).values().get()
+
+        response = auth_client.patch(
+            f"/findings/{finding.id}/",
+            {
+                "validated": True,
+                "value": "tampered",
+                "repository": "https://github.com/evil/repo",
+                "type": "tampered",
+                "email": "tampered@evil.test",
+                "file": "tampered.py",
+                "line": 1,
+                "commit_hash": "f" * 40,
+                "commit_url": "https://evil.test/",
+                "description": "tampered",
+                "scan": another_scan.id,
+            },
+            format="json",
+        )
+
+        assert response.status_code == 200
+        current = Finding.objects.filter(id=finding.id).values().get()
+        changed = {key for key in current if current[key] != original[key]}
+        assert changed == {"validated", "updated_at"}
+
+    def test_owner_can_delete_a_finding(self, auth_client, finding):
+        assert auth_client.delete(f"/findings/{finding.id}/").status_code == 204
+        assert not Finding.objects.filter(id=finding.id).exists()
+
+    def test_unknown_finding_is_404(self, auth_client):
+        assert auth_client.get("/findings/999999/").status_code == 404
+
+
+class TestTenantIsolation:
+    """`other_client` is signed in as a different user than the finding's owner."""
+
+    def test_cannot_read_another_users_finding(self, other_client, finding):
+        response = other_client.get(f"/findings/{finding.id}/")
+
+        assert response.status_code == 404
+        assert SECRET not in response.content.decode()
+
+    @pytest.mark.parametrize("method", ["patch", "put"])
+    def test_cannot_change_another_users_finding(self, other_client, finding, method):
+        response = getattr(other_client, method)(
+            f"/findings/{finding.id}/", {"validated": True}, format="json"
+        )
+
+        assert response.status_code == 404
+        finding.refresh_from_db()
+        assert finding.validated is False
+
+    def test_cannot_delete_another_users_finding(self, other_client, finding):
+        assert other_client.delete(f"/findings/{finding.id}/").status_code == 404
+        assert Finding.objects.filter(id=finding.id).exists()
+
+    @pytest.mark.parametrize(
+        "query",
+        ["", "scan={scan}", "value=AKIAEXAMPLEEXAMPLE00", "repository=https://github.com/acme/app"],
+    )
+    def test_filters_cannot_reveal_another_users_findings(self, other_client, finding, query):
+        response = other_client.get("/findings/?" + query.format(scan=finding.scan_id))
+
+        assert response.status_code == 200
+        assert response.json() == []
+
+
+@pytest.mark.parametrize(
+    "base, model, field",
+    [
+        ("/finding-ignores/types/", IgnoreFindingType, "type"),
+        ("/finding-ignores/domains/", IgnoreFindingDomain, "domain"),
+    ],
+)
+class TestIgnoreRules:
+    def test_create_and_list(self, auth_client, base, model, field):
+        created = auth_client.post(base, {field: "acme.test"}, format="json")
+
+        assert created.status_code == 201
+        assert created.json()[field] == "acme.test"
+        assert [row[field] for row in auth_client.get(base).json()] == ["acme.test"]
+
+    def test_duplicate_is_rejected(self, auth_client, base, model, field):
+        model.objects.create(**{field: "acme.test"})
+
+        response = auth_client.post(base, {field: "acme.test"}, format="json")
+
+        assert response.status_code == 400
+        assert model.objects.count() == 1
+
+    def test_empty_value_is_rejected(self, auth_client, base, model, field):
+        assert auth_client.post(base, {field: ""}, format="json").status_code == 400
+
+    def test_list_is_sorted_by_name(self, auth_client, base, model, field):
+        for value in ["zeta", "alpha", "mid"]:
+            model.objects.create(**{field: value})
+
+        assert [row[field] for row in auth_client.get(base).json()] == ["alpha", "mid", "zeta"]
+
+    def test_read_and_delete_by_id(self, auth_client, base, model, field):
+        rule = model.objects.create(**{field: "acme.test"})
+
+        assert auth_client.get(f"{base}{rule.id}").json()[field] == "acme.test"
+        assert auth_client.delete(f"{base}{rule.id}").status_code == 204
+        assert model.objects.count() == 0
+
+    def test_detail_url_has_no_trailing_slash(self, auth_client, base, model, field):
+        """The UI and the MCP server both call `<base><id>` without a slash."""
+        rule = model.objects.create(**{field: "acme.test"})
+
+        assert auth_client.get(f"{base}{rule.id}").status_code == 200
+        assert auth_client.get(f"{base}{rule.id}/").status_code == 404
+
+    def test_a_rule_cannot_be_edited(self, auth_client, base, model, field):
+        rule = model.objects.create(**{field: "acme.test"})
+
+        response = auth_client.patch(f"{base}{rule.id}", {field: "changed"}, format="json")
+
+        assert response.status_code == 405
+
+    def test_rules_are_shared_by_all_users(self, auth_client, other_client, base, model, field):
+        """B12 (pinned, design question): ignore rules are global. Any signed-in
+        user can add a rule that hides findings for everyone, and can delete a
+        rule another user created. Decide whether rules should be per user or
+        admin-only."""
+        created = auth_client.post(base, {field: "acme.test"}, format="json").json()
+
+        assert [row[field] for row in other_client.get(base).json()] == ["acme.test"]
+        assert other_client.delete(f"{base}{created['id']}").status_code == 204
+        assert model.objects.count() == 0
