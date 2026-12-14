@@ -247,9 +247,9 @@ describe('other errors', () => {
   });
 
   it('does not refresh on 403', async () => {
-    // B15 (pinned): the API currently answers 403, not 401, for an expired
-    // access token, so this branch is the one a real expired session takes.
-    // See the xfail test_expired_or_invalid_access_token_answers_401 in the API suite.
+    // 403 means "signed in but not allowed", so a new token would not help.
+    // The API answers 401 for a missing or expired token (see
+    // test_expired_access_token_answers_401_so_the_ui_can_refresh in the API suite).
     signIn();
     const { apiClient, refreshCalls, onApi } = await load();
     onApi(() => ({ status: 403 }));

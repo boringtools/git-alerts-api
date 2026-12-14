@@ -8,8 +8,8 @@ paths:
       operationId: root_retrieve
       description: Handle GET request and return welcome message
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       - {}
       responses:
         '200':
@@ -138,8 +138,8 @@ paths:
       tags:
       - api
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           content:
@@ -221,8 +221,8 @@ paths:
       tags:
       - finding-ignores
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           content:
@@ -250,8 +250,8 @@ paths:
               $ref: '#/components/schemas/IgnoreFindingDomain'
         required: true
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '201':
           content:
@@ -272,8 +272,8 @@ paths:
       tags:
       - finding-ignores
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           content:
@@ -293,8 +293,8 @@ paths:
       tags:
       - finding-ignores
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '204':
           description: No response body
@@ -305,8 +305,8 @@ paths:
       tags:
       - finding-ignores
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           content:
@@ -334,8 +334,8 @@ paths:
               $ref: '#/components/schemas/IgnoreFindingType'
         required: true
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '201':
           content:
@@ -356,8 +356,8 @@ paths:
       tags:
       - finding-ignores
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           content:
@@ -377,8 +377,8 @@ paths:
       tags:
       - finding-ignores
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '204':
           description: No response body
@@ -389,8 +389,8 @@ paths:
       tags:
       - findings
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           content:
@@ -413,8 +413,8 @@ paths:
       tags:
       - findings
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           content:
@@ -445,8 +445,8 @@ paths:
             schema:
               $ref: '#/components/schemas/Finding'
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           content:
@@ -477,8 +477,8 @@ paths:
             schema:
               $ref: '#/components/schemas/PatchedFinding'
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           content:
@@ -498,8 +498,8 @@ paths:
       tags:
       - findings
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '204':
           description: No response body
@@ -510,8 +510,8 @@ paths:
       tags:
       - integrations
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           content:
@@ -539,8 +539,8 @@ paths:
               $ref: '#/components/schemas/UserIntegration'
         required: true
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '201':
           content:
@@ -561,8 +561,8 @@ paths:
       tags:
       - integrations
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: No response body
@@ -573,8 +573,8 @@ paths:
       tags:
       - scans
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           content:
@@ -602,8 +602,8 @@ paths:
               $ref: '#/components/schemas/Scan'
         required: true
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '201':
           content:
@@ -624,8 +624,8 @@ paths:
       tags:
       - scans
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           content:
@@ -645,8 +645,8 @@ paths:
       tags:
       - scans
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '204':
           description: No response body
@@ -663,8 +663,8 @@ paths:
       tags:
       - scans
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           content:
@@ -681,8 +681,8 @@ paths:
       tags:
       - settings
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           content:
@@ -707,8 +707,8 @@ paths:
             schema:
               $ref: '#/components/schemas/SystemSettings'
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           content:
@@ -733,8 +733,8 @@ paths:
             schema:
               $ref: '#/components/schemas/PatchedSystemSettings'
       security:
-      - cookieAuth: []
       - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           content:
