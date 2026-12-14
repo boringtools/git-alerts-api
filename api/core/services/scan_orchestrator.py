@@ -60,6 +60,9 @@ class ScanOrchestrator:
         elif self.scan.type == Scan.ScanTypes.SEARCH_USERS:
             repos = self.github_client.search_users(self.scan.value)
 
+        else:
+            raise ValueError(f"Unsupported scan type: {self.scan.type}")
+
         logger.info(
             f"event=scan_orchestrator_github_repos_fetched scan_id={self.scan.id} repo_count={len(repos)}"
         )
@@ -90,7 +93,9 @@ class ScanOrchestrator:
 
         repos_to_scan = self.filtered_repos(unique_repos_to_scan)
 
-        self.scan.ignored_repositories = len(repos) - len(repos_to_scan)
+        # Count against the unique repositories. `repos` is the raw result list
+        # and can hold the same repository many times (one per search hit).
+        self.scan.ignored_repositories = len(unique_repos_to_scan) - len(repos_to_scan)
         self.scan.save()
 
         for repo in repos_to_scan:

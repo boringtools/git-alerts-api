@@ -23,12 +23,12 @@ class Config():
             return default
         value = value.lower()
 
-        if value in ("True", "true"):
+        if value == "true":
             return True
-        elif value in ("False", "false"):
+        elif value == "false":
             return False
         else:
-            ConfigError("Invalid boolean for {key}: {value}")
+            raise ConfigError(f"Invalid boolean for {key}: {value}")
     
     @staticmethod
     def get_int(key: str, default=None) -> int:

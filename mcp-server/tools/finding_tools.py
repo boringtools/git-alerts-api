@@ -1,4 +1,4 @@
-from utils.api_client import GitAlertsAPIClient
+from utils.api_client import get_client
 
 
 def list_all_findings(
@@ -24,7 +24,7 @@ def list_all_findings(
         dict: Dictionary containing 'findings' key with list of findings and details including type, value, repository, file, line, commit info, etc.
     """
     try:
-        client = GitAlertsAPIClient()
+        client = get_client()
         params = {}
 
         if type:
@@ -61,7 +61,7 @@ def get_finding_details(id: int) -> dict:
         dict: Detailed finding information including repository, file, line, commit, and secret value
     """
     try:
-        client = GitAlertsAPIClient()
+        client = get_client()
         response = client.request(method="GET", path=f"/findings/{id}/")
         return response
     except Exception as e:
@@ -80,7 +80,7 @@ def update_finding(id: int, validated: bool) -> dict:
         dict: Updated finding details
     """
     try:
-        client = GitAlertsAPIClient()
+        client = get_client()
         response = client.request(
             method="PATCH",
             path=f"/findings/{id}/",
@@ -102,7 +102,7 @@ def delete_finding(id: int) -> dict:
         dict: Response confirming deletion
     """
     try:
-        client = GitAlertsAPIClient()
+        client = get_client()
         response = client.request(method="DELETE", path=f"/findings/{id}/")
         return {"success": True, "message": f"Finding {id} deleted successfully"}
     except Exception as e:
@@ -117,7 +117,7 @@ def list_ignore_types() -> dict:
         dict: Dictionary containing 'ignore_types' key with list of finding types that are being ignored in scans
     """
     try:
-        client = GitAlertsAPIClient()
+        client = get_client()
         response = client.request(method="GET", path="/finding-ignores/types/")
         return {"ignore_types": response}
     except Exception as e:
@@ -135,7 +135,7 @@ def create_ignore_type(type: str) -> dict:
         dict: Created ignore type entry with ID
     """
     try:
-        client = GitAlertsAPIClient()
+        client = get_client()
         response = client.request(
             method="POST",
             path="/finding-ignores/types/",
@@ -157,7 +157,7 @@ def delete_ignore_type(id: int) -> dict:
         dict: Response confirming deletion
     """
     try:
-        client = GitAlertsAPIClient()
+        client = get_client()
         response = client.request(method="DELETE", path=f"/finding-ignores/types/{id}")
         return {"success": True, "message": f"Ignore type {id} deleted successfully"}
     except Exception as e:
@@ -172,7 +172,7 @@ def list_ignore_domains() -> dict:
         dict: Dictionary containing 'ignore_domains' key with list of email domains that are being ignored in findings
     """
     try:
-        client = GitAlertsAPIClient()
+        client = get_client()
         response = client.request(method="GET", path="/finding-ignores/domains/")
         return {"ignore_domains": response}
     except Exception as e:
@@ -190,7 +190,7 @@ def create_ignore_domain(domain: str) -> dict:
         dict: Created ignore domain entry with ID
     """
     try:
-        client = GitAlertsAPIClient()
+        client = get_client()
         response = client.request(
             method="POST",
             path="/finding-ignores/domains/",
@@ -212,7 +212,7 @@ def delete_ignore_domain(id: int) -> dict:
         dict: Response confirming deletion
     """
     try:
-        client = GitAlertsAPIClient()
+        client = get_client()
         response = client.request(method="DELETE", path=f"/finding-ignores/domains/{id}")
         return {"success": True, "message": f"Ignore domain {id} deleted successfully"}
     except Exception as e:

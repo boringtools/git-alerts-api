@@ -8,7 +8,7 @@ import responses
 
 from config import ConfigError
 from tests.conftest import API_BASE_URL
-from utils.api_client import GitAlertsAPIClient
+from utils.api_client import GitAlertsAPIClient, get_client
 
 LOGIN = f"{API_BASE_URL}/api/token/"
 
@@ -137,3 +137,49 @@ class TestRequest:
         GitAlertsAPIClient().request("GET", "/scans/")
 
         assert seen == [15]
+
+
+class TestRejectedToken:
+    """The client is long-lived, so it must recover when the API stops
+    accepting a token it still believes is valid."""
+
+    def test_logs_in_again_and_retries_once_on_401(self, http):
+        http.get(f"{API_BASE_URL}/scans/", status=401, json={"code": "token_not_valid"})
+        http.get(f"{API_BASE_URL}/scans/", json=[{"id": 1}])
+        client = GitAlertsAPIClient()
+
+        assert client.request("GET", "/scans/") == [{"id": 1}]
+        assert len(logins(http)) == 2
+
+    def test_gives_up_after_one_retry(self, http):
+        http.get(f"{API_BASE_URL}/scans/", status=401, json={"code": "token_not_valid"})
+        client = GitAlertsAPIClient()
+
+        with pytest.raises(requests.HTTPError):
+            client.request("GET", "/scans/")
+
+        assert len(logins(http)) == 2
+        assert len([c for c in http.calls if c.request.url.endswith("/scans/")]) == 2
+
+    def test_403_is_not_retried(self, http):
+        http.get(f"{API_BASE_URL}/scans/", status=403, json={"detail": "nope"})
+        client = GitAlertsAPIClient()
+
+        with pytest.raises(requests.HTTPError):
+            client.request("GET", "/scans/")
+
+        assert len(logins(http)) == 1
+
+
+class TestGetClient:
+    def test_returns_the_same_client_every_time(self):
+        assert get_client() is get_client()
+
+    def test_a_configuration_error_is_not_cached(self, monkeypatch):
+        monkeypatch.delenv("GITALERTS_PASSWORD")
+        with pytest.raises(ConfigError):
+            get_client()
+
+        monkeypatch.setenv("GITALERTS_PASSWORD", "mcp-pass-123")
+
+        assert get_client().password == "mcp-pass-123"

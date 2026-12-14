@@ -45,12 +45,7 @@ class TestGetBool:
         assert Config.get_bool(KEY) is False
         assert Config.get_bool(KEY, default=True) is True
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="B1: get_bool builds ConfigError but never raises it, so a bad "
-        "DEBUG value silently becomes None",
-    )
-    @pytest.mark.parametrize("raw", ["maybe", "enabled", "2", "tru"])
+    @pytest.mark.parametrize("raw", ["maybe", "enabled", "2", "tru", "1", "yes", ""])
     def test_invalid_value_raises(self, monkeypatch, raw):
         monkeypatch.setenv(KEY, raw)
         with pytest.raises(ConfigError, match=KEY):

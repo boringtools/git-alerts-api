@@ -274,11 +274,6 @@ class TestHealthCheck:
         assert "GITALERTS_PASSWORD" in result["api_error"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="B10: every tool call builds a new GitAlertsAPIClient, so the cached "
-    "token is thrown away and each call logs in again with the password",
-)
 def test_consecutive_tool_calls_reuse_one_login():
     with responses.RequestsMock() as http:
         http.post(f"{API_BASE_URL}/api/token/", json={"access": "a", "refresh": "r"})

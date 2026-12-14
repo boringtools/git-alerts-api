@@ -1,6 +1,7 @@
 import os
 import time
 import requests
+from functools import lru_cache
 from typing import Dict
 from config import Config
 
@@ -31,22 +32,38 @@ class GitAlertsAPIClient:
             self._login()
         return self.access_token
 
-    def request(self, method: str, path: str, **kwargs):
-        token = self._get_token()
+    def _send(self, method: str, path: str, **kwargs):
         headers = {
             "Content-Type": "application/json",
-            "Authorization": f"Bearer {token}",
+            "Authorization": f"Bearer {self._get_token()}",
         }
-        response = requests.request(
+        return requests.request(
             method=method,
             url=f"{self.base_url}{path}",
             headers=headers,
             timeout=15,
             **kwargs,
         )
+
+    def request(self, method: str, path: str, **kwargs):
+        response = self._send(method, path, **kwargs)
+
+        # The client is shared between tool calls, so a cached token can be
+        # rejected before its assumed expiry (for example after the API was
+        # redeployed with a new signing key). Log in again and retry once.
+        if response.status_code == 401:
+            self.access_token = None
+            response = self._send(method, path, **kwargs)
+
         response.raise_for_status()
 
         if response.status_code == 204 or not response.content:
             return None
 
         return response.json()
+
+
+@lru_cache(maxsize=1)
+def get_client() -> GitAlertsAPIClient:
+    """Return the one client shared by every tool, so they share one login"""
+    return GitAlertsAPIClient()
