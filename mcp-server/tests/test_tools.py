@@ -1,0 +1,292 @@
+"""Each MCP tool must call the right GitAlerts API route with the right body.
+
+The table below is the contract between the MCP server and the REST API. If an
+API route changes, the matching row here must change with it.
+"""
+import pytest
+import responses
+
+from tests.conftest import API_BASE_URL
+from tools import finding_tools, integration_tools, scan_tools, server_tools, settings_tools
+from utils.api_client import GitAlertsAPIClient
+
+SCAN = {"id": 7, "type": "org_repos", "value": "acme", "status": "queued"}
+FINDING = {"id": 3, "type": "AWS", "validated": False}
+
+
+@pytest.fixture
+def api(monkeypatch):
+    """Replace the HTTP layer. `api.calls` records requests, `api.result` is returned."""
+
+    class Recorder:
+        calls = []
+        result = None
+        error = None
+
+    def fake_request(self, method, path, **kwargs):
+        Recorder.calls.append({"method": method, "path": path, **kwargs})
+        if Recorder.error:
+            raise Recorder.error
+        return Recorder.result
+
+    Recorder.calls = []
+    monkeypatch.setattr(GitAlertsAPIClient, "request", fake_request)
+    return Recorder
+
+
+# (tool, arguments, API response, expected request, expected return value)
+TOOL_CONTRACT = [
+    (
+        scan_tools.list_all_scans, {}, [SCAN],
+        {"method": "GET", "path": "/scans/"},
+        {"scans": [SCAN]},
+    ),
+    (
+        scan_tools.fetch_scan_details, {"id": 7}, SCAN,
+        {"method": "GET", "path": "/scans/7/"},
+        SCAN,
+    ),
+    (
+        scan_tools.create_scan, {"type": "org_repos", "value": "acme"}, SCAN,
+        {"method": "POST", "path": "/scans/", "json": {"type": "org_repos", "value": "acme"}},
+        SCAN,
+    ),
+    (
+        scan_tools.delete_scan, {"id": 7}, None,
+        {"method": "DELETE", "path": "/scans/7/"},
+        {"success": True, "message": "Scan 7 deleted successfully"},
+    ),
+    (
+        scan_tools.get_scan_findings, {"id": 7}, [FINDING],
+        {"method": "GET", "path": "/scans/7/findings/"},
+        {"findings": [FINDING]},
+    ),
+    (
+        finding_tools.list_all_findings, {}, [FINDING],
+        {"method": "GET", "path": "/findings/", "params": {}},
+        {"findings": [FINDING]},
+    ),
+    (
+        finding_tools.get_finding_details, {"id": 3}, FINDING,
+        {"method": "GET", "path": "/findings/3/"},
+        FINDING,
+    ),
+    (
+        finding_tools.update_finding, {"id": 3, "validated": True}, FINDING,
+        {"method": "PATCH", "path": "/findings/3/", "json": {"validated": True}},
+        FINDING,
+    ),
+    (
+        finding_tools.delete_finding, {"id": 3}, None,
+        {"method": "DELETE", "path": "/findings/3/"},
+        {"success": True, "message": "Finding 3 deleted successfully"},
+    ),
+    (
+        finding_tools.list_ignore_types, {}, [{"id": 1, "type": "AWS"}],
+        {"method": "GET", "path": "/finding-ignores/types/"},
+        {"ignore_types": [{"id": 1, "type": "AWS"}]},
+    ),
+    (
+        finding_tools.create_ignore_type, {"type": "AWS"}, {"id": 1, "type": "AWS"},
+        {"method": "POST", "path": "/finding-ignores/types/", "json": {"type": "AWS"}},
+        {"id": 1, "type": "AWS"},
+    ),
+    (
+        finding_tools.delete_ignore_type, {"id": 1}, None,
+        {"method": "DELETE", "path": "/finding-ignores/types/1"},
+        {"success": True, "message": "Ignore type 1 deleted successfully"},
+    ),
+    (
+        finding_tools.list_ignore_domains, {}, [{"id": 2, "domain": "acme.test"}],
+        {"method": "GET", "path": "/finding-ignores/domains/"},
+        {"ignore_domains": [{"id": 2, "domain": "acme.test"}]},
+    ),
+    (
+        finding_tools.create_ignore_domain, {"domain": "acme.test"},
+        {"id": 2, "domain": "acme.test"},
+        {"method": "POST", "path": "/finding-ignores/domains/", "json": {"domain": "acme.test"}},
+        {"id": 2, "domain": "acme.test"},
+    ),
+    (
+        finding_tools.delete_ignore_domain, {"id": 2}, None,
+        {"method": "DELETE", "path": "/finding-ignores/domains/2"},
+        {"success": True, "message": "Ignore domain 2 deleted successfully"},
+    ),
+    (
+        settings_tools.get_settings, {}, {"skip_recent_days": 15},
+        {"method": "GET", "path": "/settings/"},
+        {"skip_recent_days": 15},
+    ),
+    (
+        settings_tools.update_settings, {"skip_recent_days": 30, "verified_only": False},
+        {"skip_recent_days": 30},
+        {
+            "method": "PATCH",
+            "path": "/settings/",
+            "json": {"skip_recent_days": 30, "verified_only": False},
+        },
+        {"skip_recent_days": 30},
+    ),
+    (
+        integration_tools.list_integrations, {}, [{"id": 4, "provider": "github"}],
+        {"method": "GET", "path": "/integrations/"},
+        {"integrations": [{"id": 4, "provider": "github"}]},
+    ),
+    (
+        integration_tools.validate_integration, {"id": 4}, {"status": "pending"},
+        {"method": "POST", "path": "/integrations/4/validate/"},
+        {"status": "pending"},
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    "tool, arguments, api_response, expected_request, expected_return",
+    TOOL_CONTRACT,
+    ids=[row[0].__name__ for row in TOOL_CONTRACT],
+)
+def test_tool_calls_the_api_and_shapes_the_result(
+    api, tool, arguments, api_response, expected_request, expected_return
+):
+    api.result = api_response
+
+    result = tool(**arguments)
+
+    assert api.calls == [expected_request]
+    assert result == expected_return
+
+
+@pytest.mark.parametrize(
+    "tool, arguments", [(row[0], row[1]) for row in TOOL_CONTRACT],
+    ids=[row[0].__name__ for row in TOOL_CONTRACT],
+)
+def test_tool_reports_api_failures_with_context(api, tool, arguments):
+    api.error = RuntimeError("503 Server Error")
+
+    with pytest.raises(Exception, match="Failed to .*503 Server Error"):
+        tool(**arguments)
+
+
+class TestCreateScan:
+    @pytest.mark.parametrize(
+        "scan_type",
+        [
+            "org_repos",
+            "org_users",
+            "search_code",
+            "search_commits",
+            "search_issues",
+            "search_repos",
+            "search_users",
+        ],
+    )
+    def test_accepts_every_scan_type_the_api_supports(self, api, scan_type):
+        scan_tools.create_scan(type=scan_type, value="acme")
+
+        assert api.calls[0]["json"] == {"type": scan_type, "value": "acme"}
+
+    @pytest.mark.parametrize("scan_type", ["search_gists", "", "ORG_REPOS"])
+    def test_rejects_an_unknown_type_before_calling_the_api(self, api, scan_type):
+        with pytest.raises(ValueError, match="Invalid scan type"):
+            scan_tools.create_scan(type=scan_type, value="acme")
+
+        assert api.calls == []
+
+
+class TestListAllFindings:
+    def test_maps_every_filter_to_its_query_parameter(self, api):
+        finding_tools.list_all_findings(
+            type="AWS",
+            repository="https://github.com/acme/app",
+            email="dev@acme.test",
+            validated=True,
+            scan_id=7,
+            search="billing",
+        )
+
+        assert api.calls[0]["params"] == {
+            "type": "AWS",
+            "repository": "https://github.com/acme/app",
+            "email": "dev@acme.test",
+            "validated": True,
+            "scan": 7,
+            "search": "billing",
+        }
+
+    def test_validated_false_is_sent_and_not_dropped(self, api):
+        finding_tools.list_all_findings(validated=False)
+
+        assert api.calls[0]["params"] == {"validated": False}
+
+
+class TestUpdateSettings:
+    def test_sends_only_the_given_fields(self, api):
+        settings_tools.update_settings(org_repos_only=True)
+
+        assert api.calls[0]["json"] == {"org_repos_only": True}
+
+    def test_false_and_zero_are_sent_and_not_dropped(self, api):
+        settings_tools.update_settings(skip_recent_days=0, verified_only=False)
+
+        assert api.calls[0]["json"] == {"skip_recent_days": 0, "verified_only": False}
+
+    def test_rejects_a_negative_skip_window(self, api):
+        with pytest.raises(ValueError, match="0 or greater"):
+            settings_tools.update_settings(skip_recent_days=-1)
+
+        assert api.calls == []
+
+    def test_rejects_a_call_with_nothing_to_update(self, api):
+        with pytest.raises(ValueError, match="At least one parameter"):
+            settings_tools.update_settings()
+
+        assert api.calls == []
+
+
+class TestHealthCheck:
+    def test_healthy_when_the_api_answers(self, api):
+        api.result = {"name": "GitAlerts API", "version": "1.0.0", "status": "healthy"}
+
+        result = server_tools.health_check()
+
+        assert api.calls == [{"method": "GET", "path": "/"}]
+        assert result["status"] == "healthy"
+        assert result["api"] == api.result
+        assert result["mcp_server"] == {"name": "GitAlerts MCP Server", "version": "1.0.0"}
+        assert "api_error" not in result
+        assert "timestamp" in result
+
+    def test_degraded_when_the_api_is_down(self, api):
+        api.error = ConnectionError("connection refused")
+
+        result = server_tools.health_check()
+
+        assert result["status"] == "degraded"
+        assert result["api_error"] == "connection refused"
+        assert "api" not in result
+
+    def test_degraded_when_configuration_is_missing(self, monkeypatch):
+        monkeypatch.delenv("GITALERTS_PASSWORD")
+
+        result = server_tools.health_check()
+
+        assert result["status"] == "degraded"
+        assert "GITALERTS_PASSWORD" in result["api_error"]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="B10: every tool call builds a new GitAlertsAPIClient, so the cached "
+    "token is thrown away and each call logs in again with the password",
+)
+def test_consecutive_tool_calls_reuse_one_login():
+    with responses.RequestsMock() as http:
+        http.post(f"{API_BASE_URL}/api/token/", json={"access": "a", "refresh": "r"})
+        http.get(f"{API_BASE_URL}/scans/", json=[])
+        http.get(f"{API_BASE_URL}/findings/", json=[])
+
+        scan_tools.list_all_scans()
+        finding_tools.list_all_findings()
+
+        logins = [c for c in http.calls if c.request.url.endswith("/api/token/")]
+        assert len(logins) == 1
