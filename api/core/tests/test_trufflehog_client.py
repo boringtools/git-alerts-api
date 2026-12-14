@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from core.clients.trufflehog_client import TruffleHogClient
+from core.clients.trufflehog_client import TruffleHogClient, TruffleHogError
 
 REPO = "https://github.com/acme/app"
 
@@ -141,25 +141,45 @@ class TestFailures:
         with pytest.raises(FileNotFoundError):
             TruffleHogClient().scan_repository(REPO)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="B9: a non-zero exit (for example a failed clone) is ignored and "
-        "reported as a clean repository with zero findings",
-    )
     def test_non_zero_exit_is_not_reported_as_a_clean_scan(self, run):
+        """Exit 1 with empty output is what TruffleHog does when the clone fails."""
         run.returncode = 1
         run.stderr = "fatal: could not read from remote repository"
 
-        with pytest.raises(Exception):
+        with pytest.raises(TruffleHogError, match="code 1"):
             TruffleHogClient().scan_repository(REPO)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="B9: one non-JSON line on stdout discards every finding for the repository",
-    )
+    def test_non_zero_exit_fails_even_with_partial_output(self, run):
+        run.returncode = 2
+        run.stdout = th_line()
+
+        with pytest.raises(TruffleHogError):
+            TruffleHogClient().scan_repository(REPO)
+
+    def test_error_does_not_carry_trufflehog_output(self, run):
+        """stderr and stdout can hold tokens from the clone URL or raw secrets,
+        and the error text ends up in logs."""
+        run.returncode = 1
+        run.stdout = th_line(Raw="AKIASECRETSECRET0000")
+        run.stderr = "fatal: https://x-access-token:ghp_leak@github.com/acme/app"
+
+        with pytest.raises(TruffleHogError) as raised:
+            TruffleHogClient().scan_repository(REPO)
+
+        assert "ghp_leak" not in str(raised.value)
+        assert "AKIASECRETSECRET0000" not in str(raised.value)
+
     def test_a_non_json_line_does_not_discard_the_other_findings(self, run):
         run.stdout = "\n".join([th_line(Raw="one"), "warning: not json", th_line(Raw="two")])
 
         findings = TruffleHogClient().scan_repository(REPO)
 
         assert [f["value"] for f in findings] == ["one", "two"]
+
+    @pytest.mark.parametrize("line", ['"just a string"', "[1, 2]", "42", "null"])
+    def test_json_that_is_not_an_object_is_skipped(self, run, line):
+        run.stdout = "\n".join([line, th_line(Raw="real")])
+
+        findings = TruffleHogClient().scan_repository(REPO)
+
+        assert [f["value"] for f in findings] == ["real"]
