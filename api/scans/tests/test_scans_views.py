@@ -216,11 +216,6 @@ class TestList:
 
         assert {row["value"] for row in rows} == expected
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="B7: search_fields is declared but SearchFilter is not enabled, "
-        "so ?search= is silently ignored and every scan is returned",
-    )
     def test_search(self, auth_client, user, make_scan):
         make_scan(user, value="acme")
         make_scan(user, value="globex")
@@ -228,6 +223,35 @@ class TestList:
         rows = auth_client.get("/scans/?search=glob").json()
 
         assert [row["value"] for row in rows] == ["globex"]
+
+    def test_search_also_matches_the_scan_type(self, auth_client, user, make_scan):
+        make_scan(user, value="acme", type=Scan.ScanTypes.ORG_REPOS)
+        make_scan(user, value="globex", type=Scan.ScanTypes.SEARCH_CODE)
+
+        rows = auth_client.get("/scans/?search=search_code").json()
+
+        assert [row["value"] for row in rows] == ["globex"]
+
+    def test_ordering(self, auth_client, user, make_scan):
+        make_scan(user, value="b", status=Scan.ScanStatus.QUEUED)
+        make_scan(user, value="a", status=Scan.ScanStatus.COMPLETED)
+        make_scan(user, value="c", status=Scan.ScanStatus.FAILED)
+
+        ascending = auth_client.get("/scans/?ordering=status").json()
+        descending = auth_client.get("/scans/?ordering=-status").json()
+
+        assert [row["status"] for row in ascending] == ["completed", "failed", "queued"]
+        assert [row["status"] for row in descending] == ["queued", "failed", "completed"]
+
+    def test_ordering_by_a_field_that_is_not_allowed_is_ignored(
+        self, auth_client, user, make_scan
+    ):
+        first = make_scan(user, value="first")
+        second = make_scan(user, value="second")
+
+        rows = auth_client.get("/scans/?ordering=user__password").json()
+
+        assert [row["id"] for row in rows] == [second.id, first.id]  # default order
 
 
 class TestDetail:
@@ -293,3 +317,6 @@ class TestTenantIsolation:
 
     def test_filtering_cannot_reveal_another_users_scans(self, other_client, scan):
         assert other_client.get(f"/scans/?value={scan.value}").json() == []
+
+    def test_search_cannot_reveal_another_users_scans(self, other_client, scan):
+        assert other_client.get(f"/scans/?search={scan.value}").json() == []

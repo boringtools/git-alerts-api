@@ -115,8 +115,12 @@ REST_FRAMEWORK = {
         "rest_framework.authentication.SessionAuthentication",
     ),
 
+    # SearchFilter and OrderingFilter are what make a view's search_fields and
+    # ordering_fields work. Without them ?search= and ?ordering= are ignored.
     "DEFAULT_FILTER_BACKENDS": [
         "django_filters.rest_framework.DjangoFilterBackend",
+        "rest_framework.filters.SearchFilter",
+        "rest_framework.filters.OrderingFilter",
     ],
 
     "DEFAULT_THROTTLE_CLASSES": [
