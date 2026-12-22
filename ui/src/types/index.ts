@@ -31,7 +31,9 @@ export type ScanType =
   | 'search_commits'
   | 'search_issues'
   | 'search_repos'
-  | 'search_users';
+  | 'search_users'
+  | 'js_bundles'
+  | 'js_domain';
 
 export type ScanStatus = 'queued' | 'in_progress' | 'completed' | 'failed';
 

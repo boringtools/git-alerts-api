@@ -99,3 +99,83 @@ class TruffleHogClient:
                 exc_info=True,
             )
             raise
+
+    def scan_directory(self, path: str, only_verified: bool = True) -> list[dict]:
+        """Scan a local directory for secrets using TruffleHog
+
+        Used for files that do not come from a Git repository, such as the
+        JavaScript downloaded from a website. `scan_repository` is not touched
+        by this method.
+
+        Args:
+            path: directory to scan
+            only_verified: If True, only return verified secrets (default: True)
+
+        Returns:
+            List of findings, each with the path of the file it was found in
+
+        Raises:
+            TruffleHogError: the scan did not run to the end. Unlike
+                `scan_repository`, a timeout is an error here too, so a
+                directory that was not fully scanned is never reported clean.
+        """
+        all_findings = []
+
+        logger.info(f"event=trufflehog_directory_scan_started path={path}")
+
+        tf_command = ["trufflehog", "filesystem", path, "--json", "--no-update"]
+
+        if only_verified:
+            tf_command.append("--only-verified")
+
+        try:
+            tf_command_output = subprocess.run(
+                tf_command, check=False, timeout=600, capture_output=True, text=True
+            )
+        except subprocess.TimeoutExpired:
+            logger.warning(
+                f"event=trufflehog_directory_scan_timeout path={path} timeout=600s"
+            )
+            raise TruffleHogError("trufflehog timed out after 600s")
+
+        if tf_command_output.returncode != 0:
+            logger.error(
+                f"event=trufflehog_directory_scan_error path={path} "
+                f"returncode={tf_command_output.returncode}"
+            )
+            raise TruffleHogError(
+                f"trufflehog exited with code {tf_command_output.returncode}"
+            )
+
+        for line in tf_command_output.stdout.splitlines():
+            if not line.strip():
+                continue
+            try:
+                finding_data = json.loads(line.strip())
+            except json.JSONDecodeError:
+                # One stray line must not discard the real findings.
+                logger.warning(f"event=trufflehog_output_line_skipped path={path}")
+                continue
+            if not isinstance(finding_data, dict):
+                continue
+
+            metadata = (
+                finding_data.get("SourceMetadata", {})
+                .get("Data", {})
+                .get("Filesystem", {})
+            )
+
+            all_findings.append(
+                {
+                    "file": metadata.get("file"),
+                    "line": metadata.get("line"),
+                    "type": finding_data.get("DetectorName"),
+                    "description": finding_data.get("DetectorDescription"),
+                    "value": finding_data.get("Raw"),
+                }
+            )
+
+        logger.info(
+            f"event=trufflehog_directory_scan_completed path={path} findings_count={len(all_findings)}"
+        )
+        return all_findings

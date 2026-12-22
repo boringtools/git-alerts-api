@@ -62,7 +62,11 @@ def create_scan(type: str, value: str) -> dict:
             - search_issues: Search Issues
             - search_repos: Search Repositories
             - search_users: Search Users
-        value: The value/target for the scan (e.g., organization name, search query)
+            - js_bundles: JavaScript Bundles (the page and scripts a website serves)
+            - js_domain: JavaScript Domain (the same, for a domain and every sub-domain found)
+        value: The value/target for the scan (e.g., organization name, search query).
+            For js_bundles, a bare hostname such as app.example.com.
+            For js_domain, a bare domain such as example.com
 
     Returns:
         dict: Created scan details with ID, status, and other information
@@ -75,6 +79,8 @@ def create_scan(type: str, value: str) -> dict:
         "search_issues",
         "search_repos",
         "search_users",
+        "js_bundles",
+        "js_domain",
     ]
 
     if type not in valid_types:

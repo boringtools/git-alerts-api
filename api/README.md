@@ -151,6 +151,24 @@ curl http://localhost:8000/scans/1/ \
 | `search_issues` | Repos from issue search | `"credentials" is:issue` |
 | `search_repos` | Repos from repo search | `security stars:>100` |
 | `search_users` | Repos from user search | `location:San Francisco` |
+| `js_bundles` | Page, scripts and source maps a website serves | `app.example.com` |
+| `js_domain` | The same, for a domain and every sub-domain found | `example.com` |
+
+`js_bundles` needs no GitHub integration. The value is a bare public hostname (no scheme, port or path).
+The scanner fetches `https://<hostname>/`, then the scripts that page names on the same host or its
+subdomains, and each script's source map. Scripts on other domains are skipped. Requests go over HTTPS
+on port 443 only, and a hostname that resolves to a private, loopback or link-local address is refused.
+For this scan type the scan counters mean: total = page plus scripts found, ignored = scripts not
+fetched, scanned = page and scripts downloaded. Findings carry the script URL in `file` and have no
+committer email or commit. Only scan sites you own or are allowed to test.
+
+`js_domain` first lists the domain's sub-domains with [subfinder](https://github.com/projectdiscovery/subfinder)
+(`brew install subfinder`), which only asks public sources and sends nothing to the domain. It then runs
+the `js_bundles` steps for the domain and each sub-domain, up to 200 hosts. The whole domain is treated as
+first-party, so a sub-domain may redirect to a sibling. A secret seen on several hosts is saved once.
+Counters: total = hosts found, scanned = hosts with a page that was scanned, ignored = hosts with no
+public address, no website, the same page as an earlier host, or over the limit. The scan fails if
+subfinder is not installed.
 
 ## Configuration
 
