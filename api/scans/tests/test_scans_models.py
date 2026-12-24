@@ -17,6 +17,9 @@ def test_scan_types_are_stable():
         "search_users",
         "js_bundles",
         "js_domain",
+        "gitlab_group",
+        "gitlab_instance",
+        "gitlab_search_projects",
     }
 
 

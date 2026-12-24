@@ -64,9 +64,18 @@ def create_scan(type: str, value: str) -> dict:
             - search_users: Search Users
             - js_bundles: JavaScript Bundles (the page and scripts a website serves)
             - js_domain: JavaScript Domain (the same, for a domain and every sub-domain found)
+            - gitlab_group: GitLab Group (public projects of a group and its subgroups)
+            - gitlab_instance: GitLab Instance (every public project of a self-hosted GitLab)
+            - gitlab_search_projects: GitLab Search Projects (public gitlab.com projects matching a term)
         value: The value/target for the scan (e.g., organization name, search query).
             For js_bundles, a bare hostname such as app.example.com.
-            For js_domain, a bare domain such as example.com
+            For js_domain, a bare domain such as example.com.
+            For gitlab_group, a group path on gitlab.com such as my-group/subgroup, or the
+            group's https URL on a self-hosted GitLab (https://gitlab.example.com/my-group).
+            For gitlab_instance, the bare hostname of a self-hosted GitLab such as
+            gitlab.example.com (gitlab.com itself is refused).
+            For gitlab_search_projects, a term of 3 to 100 characters matched against project
+            names, paths and descriptions on gitlab.com, or topic:<name> to list by topic
 
     Returns:
         dict: Created scan details with ID, status, and other information
@@ -81,6 +90,9 @@ def create_scan(type: str, value: str) -> dict:
         "search_users",
         "js_bundles",
         "js_domain",
+        "gitlab_group",
+        "gitlab_instance",
+        "gitlab_search_projects",
     ]
 
     if type not in valid_types:

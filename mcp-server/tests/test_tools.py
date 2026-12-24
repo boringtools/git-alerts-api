@@ -190,6 +190,9 @@ class TestCreateScan:
             "search_users",
             "js_bundles",
             "js_domain",
+            "gitlab_group",
+            "gitlab_instance",
+            "gitlab_search_projects",
         ],
     )
     def test_accepts_every_scan_type_the_api_supports(self, api, scan_type):

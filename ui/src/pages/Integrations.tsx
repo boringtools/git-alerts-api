@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { integrationsApi } from '@/services/api';
+import type { UserIntegration } from '@/types';
 
 export const Integrations: React.FC = () => {
   const queryClient = useQueryClient();
@@ -268,6 +269,8 @@ export const Integrations: React.FC = () => {
         )}
       </div>
 
+      <GitLabCard integration={integrations.find((i) => i.provider === 'gitlab')} />
+
       {/* Slack Integration (Placeholder) */}
       <div className="bg-card border border-border rounded-lg p-6 opacity-50">
         <div className="flex items-start justify-between mb-4">
@@ -281,6 +284,151 @@ export const Integrations: React.FC = () => {
             Coming Soon
           </span>
         </div>
+      </div>
+    </div>
+  );
+};
+
+// GitLab scans read public projects only, so this token is optional.
+const GitLabCard: React.FC<{ integration?: UserIntegration }> = ({ integration }) => {
+  const queryClient = useQueryClient();
+  const [token, setToken] = useState('');
+  const [showForm, setShowForm] = useState(false);
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['integrations'] });
+
+  const saveMutation = useMutation({
+    mutationFn: integrationsApi.create,
+    onSuccess: () => {
+      refresh();
+      setToken('');
+      setShowForm(false);
+    },
+  });
+
+  const validateMutation = useMutation({
+    mutationFn: integrationsApi.validate,
+    // Validation runs in the worker; give it a moment before reading the result.
+    onSuccess: () => setTimeout(refresh, 2000),
+  });
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (token.trim()) {
+      saveMutation.mutate({ provider: 'gitlab', token: token.trim() });
+    }
+  };
+
+  const statusLabel = integration
+    ? integration.status.charAt(0).toUpperCase() + integration.status.slice(1)
+    : 'Optional';
+  const statusClass = !integration
+    ? 'bg-muted text-muted-foreground'
+    : integration.status === 'connected'
+    ? 'bg-green-500/10 text-green-600'
+    : integration.status === 'pending'
+    ? 'bg-yellow-500/10 text-yellow-600'
+    : 'bg-red-500/10 text-red-600';
+
+  return (
+    <div className="bg-card border border-border rounded-lg p-6">
+      <div className="flex items-start justify-between mb-4">
+        <div>
+          <h2 className="text-xl font-semibold text-foreground">GitLab</h2>
+          <p className="text-sm text-muted-foreground mt-1">
+            Optional. GitLab scans work without a token; one raises the gitlab.com rate limit.
+          </p>
+        </div>
+        <span className={`px-3 py-1 rounded-full text-sm font-medium ${statusClass}`}>
+          {statusLabel}
+        </span>
+      </div>
+
+      <div className="space-y-3">
+        {integration?.error_message && (
+          <div className="p-3 bg-destructive/10 border border-destructive rounded-lg">
+            <p className="text-sm text-destructive font-medium">Connection Error</p>
+            <p className="text-sm text-destructive mt-1">{integration.error_message}</p>
+          </div>
+        )}
+
+        <p className="text-sm text-muted-foreground">
+          Use a personal access token with the{' '}
+          <code className="px-1 py-0.5 bg-background rounded">read_api</code> scope. It is sent
+          to gitlab.com only, never to a self-hosted GitLab.
+        </p>
+
+        {showForm ? (
+          <form onSubmit={handleSave} className="space-y-3">
+            <div>
+              <label
+                htmlFor="gitlab-token"
+                className="block text-sm font-medium text-foreground mb-2"
+              >
+                GitLab Personal Access Token
+              </label>
+              <input
+                id="gitlab-token"
+                type="password"
+                autoComplete="off"
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                placeholder="glpat-xxxxxxxxxxxxxxxxxxxx"
+                className="w-full px-3 py-2 bg-background border border-input rounded-md text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                required
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                Your token will be encrypted and stored securely
+              </p>
+            </div>
+
+            {saveMutation.isError && (
+              <div className="p-3 bg-destructive/10 border border-destructive rounded-lg">
+                <p className="text-sm text-destructive">
+                  Failed to save the token. Please check it and try again.
+                </p>
+              </div>
+            )}
+
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                disabled={saveMutation.isPending}
+                className="px-4 py-2 bg-primary text-primary-foreground rounded-lg font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+              >
+                {saveMutation.isPending ? 'Saving...' : 'Save Token'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowForm(false);
+                  setToken('');
+                }}
+                className="px-4 py-2 border border-border rounded-lg font-medium hover:bg-accent transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="flex gap-2">
+            {integration && (
+              <button
+                onClick={() => validateMutation.mutate(integration.id)}
+                disabled={validateMutation.isPending}
+                className="px-4 py-2 bg-primary text-primary-foreground rounded-lg font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+              >
+                {validateMutation.isPending ? 'Testing...' : 'Test Connection'}
+              </button>
+            )}
+            <button
+              onClick={() => setShowForm(true)}
+              className="px-4 py-2 border border-border rounded-lg font-medium hover:bg-accent transition-colors"
+            >
+              {integration ? 'Update Token' : 'Add Token'}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

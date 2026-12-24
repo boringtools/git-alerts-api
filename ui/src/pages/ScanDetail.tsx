@@ -55,6 +55,9 @@ export const ScanDetail: React.FC = () => {
       search_users: 'Search Users',
       js_bundles: 'JavaScript Bundles',
       js_domain: 'JavaScript Domain',
+      gitlab_group: 'GitLab Group',
+      gitlab_instance: 'GitLab Instance',
+      gitlab_search_projects: 'GitLab Search Projects',
     };
     return typeMap[type] || type;
   };

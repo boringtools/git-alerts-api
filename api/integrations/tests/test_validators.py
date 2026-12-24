@@ -3,10 +3,16 @@ import pytest
 import requests
 import responses
 
-from integrations.tasks import validate_github_integration, validate_slack_integration
+from integrations.tasks import (
+    validate_github_integration,
+    validate_gitlab_integration,
+    validate_slack_integration,
+)
 
 GITHUB_USER = "https://api.github.com/user"
 SLACK_AUTH = "https://slack.com/api/auth.test"
+GITLAB_USER = "https://gitlab.com/api/v4/user"
+GITLAB_TOKEN = "glpat-exampletoken0123456789"
 TOKEN = "ghp_exampletoken0123456789"
 
 
@@ -51,6 +57,43 @@ class TestValidateGithubIntegration:
         _, message = validate_github_integration(TOKEN)
 
         assert TOKEN not in message
+
+
+class TestValidateGitlabIntegration:
+    def test_valid_token(self, http):
+        http.get(GITLAB_USER, json={"username": "alice"})
+
+        assert validate_gitlab_integration(GITLAB_TOKEN) == (True, "")
+        assert http.calls[0].request.headers["PRIVATE-TOKEN"] == GITLAB_TOKEN
+
+    @pytest.mark.parametrize(
+        "status, message",
+        [
+            (401, "Token is invalid or expired"),
+            (403, "Token lacks required permissions (read_api)"),
+            (500, "GitLab API error: 500"),
+            (404, "GitLab API error: 404"),
+        ],
+    )
+    def test_rejected_token(self, http, status, message):
+        http.get(GITLAB_USER, status=status)
+
+        assert validate_gitlab_integration(GITLAB_TOKEN) == (False, message)
+
+    def test_redirect_is_not_followed_with_the_token(self, http):
+        http.get(GITLAB_USER, status=302, headers={"Location": "https://evil.example.com/"})
+
+        assert validate_gitlab_integration(GITLAB_TOKEN) == (False, "GitLab API error: 302")
+        assert len(http.calls) == 1
+
+    def test_network_error_is_reported_and_not_raised(self, http):
+        http.get(GITLAB_USER, body=requests.ConnectionError(f"no route for {GITLAB_TOKEN}"))
+
+        is_valid, message = validate_gitlab_integration(GITLAB_TOKEN)
+
+        assert is_valid is False
+        assert message == "Network error: ConnectionError"
+        assert GITLAB_TOKEN not in message
 
 
 class TestValidateSlackIntegration:

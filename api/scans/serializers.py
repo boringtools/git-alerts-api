@@ -1,6 +1,13 @@
 from rest_framework import serializers
 from .models import Scan
 from integrations.models import UserIntegration
+from core.clients.gitlab_client import (
+    GITLAB_COM,
+    format_group_target,
+    format_project_search,
+    parse_group_target,
+    parse_project_search,
+)
 from core.clients.safe_http import normalize_hostname
 
 class ScanSerializer(serializers.ModelSerializer):
@@ -38,12 +45,54 @@ class ScanSerializer(serializers.ModelSerializer):
                 )
             attrs["value"] = value
 
+        # A GitLab scan reads public projects only. It needs no integration:
+        # a GitLab token is optional and only raises the gitlab.com rate limit.
+        is_gitlab_scan = type in (
+            Scan.ScanTypes.GITLAB_GROUP,
+            Scan.ScanTypes.GITLAB_INSTANCE,
+            Scan.ScanTypes.GITLAB_SEARCH_PROJECTS,
+        )
+
+        if type == Scan.ScanTypes.GITLAB_SEARCH_PROJECTS:
+            try:
+                value = format_project_search(*parse_project_search(value))
+            except ValueError:
+                raise serializers.ValidationError(
+                    "For a GitLab project search the value must be a search term of "
+                    "3 to 100 characters, or topic:<name>."
+                )
+            attrs["value"] = value
+
+        if type == Scan.ScanTypes.GITLAB_GROUP:
+            try:
+                value = format_group_target(*parse_group_target(value))
+            except ValueError:
+                raise serializers.ValidationError(
+                    "For a GitLab group scan the value must be a group path such as "
+                    "my-group/subgroup, or the group's https URL on a self-hosted GitLab."
+                )
+            attrs["value"] = value
+
+        if type == Scan.ScanTypes.GITLAB_INSTANCE:
+            try:
+                value = normalize_hostname(value)
+            except ValueError:
+                raise serializers.ValidationError(
+                    "For a GitLab instance scan the value must be a hostname such as "
+                    "gitlab.example.com, without a scheme, port or path."
+                )
+            if value == GITLAB_COM:
+                raise serializers.ValidationError(
+                    "gitlab.com is too large to scan as a whole. Use a GitLab group scan."
+                )
+            attrs["value"] = value
+
         github_integration = UserIntegration.objects.filter(
             user=user,
             provider=UserIntegration.Provider.GITHUB
         ).first()
 
-        if not is_js_scan and (
+        if not is_js_scan and not is_gitlab_scan and (
             not github_integration or github_integration.status != UserIntegration.Status.CONNECTED
         ):
             raise serializers.ValidationError(

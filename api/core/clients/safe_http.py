@@ -128,6 +128,12 @@ def check_url(url: str) -> tuple[str, str]:
     return host, quote(path, safe=_PATH_SAFE)
 
 
+# Request headers a caller of SafeHttpClient.get cannot set.
+_FIXED_HEADERS = frozenset(
+    {"host", "connection", "accept-encoding", "content-length", "transfer-encoding"}
+)
+
+
 class SafeHttpClient:
     """GET-only HTTP client with the SSRF checks described in the module docstring"""
 
@@ -142,6 +148,7 @@ class SafeHttpClient:
         url: str,
         max_bytes: int,
         host_allowed: Optional[Callable[[str], bool]] = None,
+        headers: Optional[dict] = None,
     ) -> SafeResponse:
         """Fetch the URL
 
@@ -149,6 +156,9 @@ class SafeHttpClient:
             url: the URL to fetch
             max_bytes: largest accepted body, counted after decompression
             host_allowed: optional extra check on the hostname of every hop
+            headers: extra request headers, for example an API token. They are
+                sent to the host of `url` only. A redirect to another host is
+                followed without them, so a token never leaves its own host.
 
         Raises:
             UnsafeUrlError: the URL, or a redirect on the way, is not allowed
@@ -156,34 +166,50 @@ class SafeHttpClient:
         """
         deadline = time.monotonic() + self.total_timeout
         current = url
+        first_host = None
 
         for _ in range(self.max_redirects + 1):
             host, path = check_url(current)
+            if first_host is None:
+                first_host = host
 
             if host_allowed is not None and not host_allowed(host):
                 raise UnsafeUrlError(f"{host} is outside the scan target")
 
             address = resolve_public_ipv4(host)
-            status, headers, body = self._request(address, host, path, max_bytes, deadline)
+            extra = headers if host == first_host else None
+            status, response_headers, body = self._request(
+                address, host, path, max_bytes, deadline, extra
+            )
 
-            location = headers.get("location")
+            location = response_headers.get("location")
             if status in REDIRECT_STATUSES and location:
                 current = urljoin(current, location)
                 continue
 
-            return SafeResponse(url=current, status=status, headers=headers, body=body)
+            return SafeResponse(
+                url=current, status=status, headers=response_headers, body=body
+            )
 
         raise FetchError("too many redirects")
 
-    def _request(self, address, host, path, max_bytes, deadline):
+    def _request(self, address, host, path, max_bytes, deadline, extra_headers=None):
         """Send one GET to the checked address and return (status, headers, body)"""
+        # The caller may replace User-Agent and Accept and add its own headers.
+        # The headers this client depends on cannot be replaced.
+        by_lower_name = {"user-agent": ("User-Agent", USER_AGENT), "accept": ("Accept", "*/*")}
+        for name, value in (extra_headers or {}).items():
+            if name.lower() not in _FIXED_HEADERS:
+                by_lower_name[name.lower()] = (name, value)
+        request_headers = dict(by_lower_name.values())
+
         connection = None
         try:
             connection = self._open_connection(address, host)
             connection.putrequest("GET", path, skip_host=True, skip_accept_encoding=True)
             connection.putheader("Host", host)
-            connection.putheader("User-Agent", USER_AGENT)
-            connection.putheader("Accept", "*/*")
+            for name, value in request_headers.items():
+                connection.putheader(name, value)
             connection.putheader("Accept-Encoding", "gzip")
             connection.putheader("Connection", "close")
             connection.endheaders()
