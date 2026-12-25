@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  assetsApi,
   authApi,
   findingsApi,
   ignoreRulesApi,
@@ -136,6 +137,67 @@ describe('findingsApi', () => {
     expect(http.get).toHaveBeenCalledWith('/findings/3/');
     expect(http.patch).toHaveBeenCalledWith('/findings/3/', { validated: true });
     expect(http.delete).toHaveBeenCalledWith('/findings/3/');
+  });
+});
+
+describe('findingsApi kind and severity', () => {
+  it('list sends the kind and severity filters', async () => {
+    await findingsApi.list({ kind: 'exposure', severity: 'high' });
+
+    expect(http.get).toHaveBeenCalledWith('/findings/?kind=exposure&severity=high');
+  });
+});
+
+describe('assetsApi', () => {
+  it('list calls /assets/ with no filters by default', async () => {
+    const result = await assetsApi.list();
+
+    expect(http.get).toHaveBeenCalledWith('/assets/?');
+    expect(result).toBe(DATA);
+  });
+
+  it('list supports every filter and paging', async () => {
+    await assetsApi.list({
+      domain: 'example.com',
+      state: 'live',
+      search: 'admin panel',
+      scan: 7,
+      page: 2,
+      page_size: 50,
+    });
+
+    expect(http.get).toHaveBeenCalledWith(
+      '/assets/?domain=example.com&state=live&search=admin+panel&scan=7&page=2&page_size=50'
+    );
+  });
+
+  it('list sends only the filters that are set', async () => {
+    await assetsApi.list({ domain: '', state: 'unresolved' });
+
+    expect(http.get).toHaveBeenCalledWith('/assets/?state=unresolved');
+  });
+
+  it('listDomains calls /assets/domains/ with the search and page', async () => {
+    const result = await assetsApi.listDomains();
+    await assetsApi.listDomains({ search: 'exam', page: 3 });
+
+    expect(http.get).toHaveBeenNthCalledWith(1, '/assets/domains/?');
+    expect(http.get).toHaveBeenNthCalledWith(2, '/assets/domains/?search=exam&page=3');
+    expect(result).toBe(DATA);
+  });
+
+  it('deleteDomain calls the domain route', async () => {
+    await assetsApi.deleteDomain('example.com');
+
+    expect(http.delete).toHaveBeenCalledWith('/assets/domains/example.com/');
+  });
+
+  it('deleteDomain encodes a value that could change the route', async () => {
+    await assetsApi.deleteDomain('example.com/../../scans/7?x=1');
+
+    expect(http.delete).toHaveBeenCalledWith(
+      '/assets/domains/example.com%2F..%2F..%2Fscans%2F7%3Fx%3D1/'
+    );
   });
 });
 
