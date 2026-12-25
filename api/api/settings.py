@@ -42,7 +42,8 @@ CUSTOM_APPS = [
     'scans',
     'findings',
     'core',
-    'integrations'
+    'integrations',
+    'assets'
 ]
 
 INSTALLED_APPS += EXTERNAL_APPS + CUSTOM_APPS

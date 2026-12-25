@@ -36,7 +36,8 @@ export type ScanType =
   | 'js_domain'
   | 'gitlab_group'
   | 'gitlab_instance'
-  | 'gitlab_search_projects';
+  | 'gitlab_search_projects'
+  | 'domain_hosts';
 
 export type ScanStatus = 'queued' | 'in_progress' | 'completed' | 'failed';
 
@@ -77,6 +78,39 @@ export interface Finding {
   validated: boolean;
   created_at: string;
   updated_at: string;
+}
+
+// Asset Types
+export type AssetState = 'unprobed' | 'live' | 'unreachable' | 'unresolved' | 'internal';
+
+export interface Asset {
+  id: number;
+  scan: number | null;
+  domain: string;
+  host: string;
+  state: AssetState;
+  ip: string | null;
+  http_status: number | null;
+  // Text taken from DNS or the host's own response. Display only.
+  cname: string;
+  title: string;
+  server: string;
+  redirect_to: string;
+  error: string;
+  first_seen: string;
+  last_seen: string;
+  last_probed_at: string | null;
+}
+
+export interface AssetDomain {
+  domain: string;
+  total: number;
+  live: number;
+  unreachable: number;
+  unresolved: number;
+  internal: number;
+  unprobed: number;
+  last_seen: string;
 }
 
 // Ignore Types

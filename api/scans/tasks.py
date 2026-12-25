@@ -15,10 +15,12 @@ from core.clients.trufflehog_client import TruffleHogClient
 from core.clients.js_bundle_client import JsBundleCollector
 from core.clients.safe_http import SafeHttpClient
 from core.clients.subfinder_client import SubfinderClient
+from core.clients.host_probe_client import HostProbeClient
 from core.services.scan_orchestrator import ScanOrchestrator
 from core.services.js_bundle_scan_orchestrator import JsBundleScanOrchestrator
 from core.services.js_domain_scan_orchestrator import JsDomainScanOrchestrator
 from core.services.gitlab_scan_orchestrator import GitLabScanOrchestrator
+from core.services.domain_hosts_scan_orchestrator import DomainHostsScanOrchestrator
 
 logger = getLogger(__name__)
 
@@ -63,6 +65,21 @@ def run_scan_task(scan_id):
                     collector=JsBundleCollector(),
                     trufflehog_client=TruffleHogClient(),
                 ).run()
+
+            scan.status = Scan.ScanStatus.COMPLETED
+            scan.completed_at = timezone.now()
+            scan.save()
+            logger.info(f"event=scan_completed scan_id={scan_id}")
+            return
+
+        # A domain hosts scan fills the asset inventory. It uses no GitHub
+        # token and runs no secret scanner.
+        if scan.type == Scan.ScanTypes.DOMAIN_HOSTS:
+            DomainHostsScanOrchestrator(
+                scan=scan,
+                subfinder_client=SubfinderClient(),
+                probe_client=HostProbeClient(),
+            ).run()
 
             scan.status = Scan.ScanStatus.COMPLETED
             scan.completed_at = timezone.now()

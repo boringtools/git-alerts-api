@@ -16,6 +16,9 @@ urlpatterns = [
     # Findings
     path('', include('findings.urls')),
 
+    # Assets
+    path('', include('assets.urls')),
+
     # Integrations
     path('', include('integrations.urls')),
 

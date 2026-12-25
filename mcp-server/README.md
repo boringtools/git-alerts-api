@@ -38,6 +38,7 @@ The server provides tools for:
 
 - **Scans**: List, create, fetch details, delete scans, and get scan findings
 - **Findings**: List, get details, update, and delete findings
+- **Assets**: List the scanned domains with host counts, list the hosts found by host discovery scans, and delete a domain's assets
 - **Ignore Rules**: Manage ignored finding types and email domains
 - **Settings**: Get and update system settings
 - **Integrations**: List and validate integrations (GitHub, Slack)

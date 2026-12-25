@@ -55,21 +55,24 @@ def create_scan(type: str, value: str) -> dict:
 
     Args:
         type: The type of scan to create. Valid values:
-            - org_repos: Organization Repositories
-            - org_users: Organization Users
-            - search_code: Search Code
-            - search_commits: Search Commits
-            - search_issues: Search Issues
-            - search_repos: Search Repositories
-            - search_users: Search Users
-            - js_bundles: JavaScript Bundles (the page and scripts a website serves)
-            - js_domain: JavaScript Domain (the same, for a domain and every sub-domain found)
-            - gitlab_group: GitLab Group (public projects of a group and its subgroups)
-            - gitlab_instance: GitLab Instance (every public project of a self-hosted GitLab)
-            - gitlab_search_projects: GitLab Search Projects (public gitlab.com projects matching a term)
+            - org_repos: GitHub: Organization Repositories
+            - org_users: GitHub: Organization Members
+            - search_code: GitHub: Code Search
+            - search_commits: GitHub: Commit Search
+            - search_issues: GitHub: Issue Search
+            - search_repos: GitHub: Repository Search
+            - search_users: GitHub: User Search
+            - js_bundles: Website JavaScript: Single Site (the page and scripts a website serves)
+            - js_domain: Website JavaScript: Domain and Sub-domains (the same, for a domain and every sub-domain found)
+            - gitlab_group: GitLab: Group (public projects of a group and its subgroups)
+            - gitlab_instance: GitLab: Self-Hosted Instance (every public project of a self-hosted GitLab)
+            - gitlab_search_projects: GitLab: Project Search (public gitlab.com projects matching a term)
+            - domain_hosts: Assets: Host Discovery (list a domain's sub-domains, probe each, save them as assets)
         value: The value/target for the scan (e.g., organization name, search query).
             For js_bundles, a bare hostname such as app.example.com.
             For js_domain, a bare domain such as example.com.
+            For domain_hosts, a bare domain such as example.com. The result is read
+            with list_assets, it has no findings.
             For gitlab_group, a group path on gitlab.com such as my-group/subgroup, or the
             group's https URL on a self-hosted GitLab (https://gitlab.example.com/my-group).
             For gitlab_instance, the bare hostname of a self-hosted GitLab such as
@@ -93,6 +96,7 @@ def create_scan(type: str, value: str) -> dict:
         "gitlab_group",
         "gitlab_instance",
         "gitlab_search_projects",
+        "domain_hosts",
     ]
 
     if type not in valid_types:

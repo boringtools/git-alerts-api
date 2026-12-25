@@ -543,3 +543,69 @@ class TestRequestHeaders:
             client.get("https://api.example.com/api", 1000, headers={"PRIVATE-TOKEN": value})
 
         assert all("X-Injected" not in r["headers"] for r in server.seen)
+
+
+class TestNoRedirectAndTruncate:
+    """The two opt-in options used by the host probe. Defaults are tested above."""
+
+    @pytest.fixture
+    def probe_client(self, server, monkeypatch):
+        http_client = SafeHttpClient(timeout=5, follow_redirects=False)
+        real_open = http_client._open_connection
+
+        monkeypatch.setattr(safe_http, "resolve_public_ipv4", lambda host: "127.0.0.1")
+        monkeypatch.setattr(
+            http_client,
+            "_open_connection",
+            lambda address, host: real_open(address, host, port=server.port, use_tls=False),
+        )
+        return http_client
+
+    def test_a_redirect_is_returned_and_not_followed(self, probe_client, server):
+        server.routes = {
+            "/": (302, {"Location": "https://other.example.net/login"}, b""),
+        }
+
+        response = probe_client.get("https://app.example.com/", max_bytes=LIMIT)
+
+        assert response.status == 302
+        assert response.headers["location"] == "https://other.example.net/login"
+        assert response.url == "https://app.example.com/"
+        assert [entry["path"] for entry in server.seen] == ["/"]
+
+    def test_a_redirect_to_an_internal_address_is_never_requested(self, probe_client, server):
+        server.routes = {"/": (301, {"Location": "https://169.254.169.254/latest"}, b"")}
+
+        response = probe_client.get("https://app.example.com/", max_bytes=LIMIT)
+
+        assert response.status == 301
+        assert len(server.seen) == 1
+
+    def test_truncate_cuts_a_large_body_at_the_limit(self, client, server):
+        server.routes = {"/": (200, {}, b"a" * 5000)}
+
+        response = client.get("https://app.example.com/", max_bytes=1000, truncate=True)
+
+        assert response.status == 200
+        assert response.body == b"a" * 1000
+
+    def test_truncate_cuts_a_compressed_body_at_the_limit(self, client, server):
+        body = gzip.compress(b"b" * 500000)
+        server.routes = {"/": (200, {"Content-Encoding": "gzip"}, body)}
+
+        response = client.get("https://app.example.com/", max_bytes=1000, truncate=True)
+
+        assert response.body == b"b" * 1000
+
+    def test_truncate_leaves_a_small_body_whole(self, client, server):
+        server.routes = {"/": (200, {}, b"small")}
+
+        response = client.get("https://app.example.com/", max_bytes=1000, truncate=True)
+
+        assert response.body == b"small"
+
+    def test_without_truncate_a_large_body_still_fails(self, client, server):
+        server.routes = {"/": (200, {}, b"a" * 5000)}
+
+        with pytest.raises(FetchError, match="larger than the size limit"):
+            client.get("https://app.example.com/", max_bytes=1000)

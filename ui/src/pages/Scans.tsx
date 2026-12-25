@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { scansApi } from '@/services/api';
 import { Pagination } from '@/components/Pagination';
 import { pageFromParams, withPage } from '@/lib/pagination';
+import { SCAN_TYPES, SCAN_TYPE_GROUPS, scanTypeLabel } from '@/lib/scan-types';
 
 export const Scans: React.FC = () => {
   const queryClient = useQueryClient();
@@ -132,24 +133,6 @@ export const Scans: React.FC = () => {
     return styles[status as keyof typeof styles] || 'bg-muted text-muted-foreground';
   };
 
-  const formatScanType = (type: string) => {
-    const typeMap: Record<string, string> = {
-      org_repos: 'Organization Repositories',
-      org_users: 'Organization Users',
-      search_code: 'Search Code',
-      search_commits: 'Search Commits',
-      search_issues: 'Search Issues',
-      search_repos: 'Search Repositories',
-      search_users: 'Search Users',
-      js_bundles: 'JavaScript Bundles',
-      js_domain: 'JavaScript Domain',
-      gitlab_group: 'GitLab Group',
-      gitlab_instance: 'GitLab Instance',
-      gitlab_search_projects: 'GitLab Search Projects',
-    };
-    return typeMap[type] || type;
-  };
-
   // Get active filter labels
   const activeFilters = Object.entries(filters)
     .filter(([, value]) => value !== undefined)
@@ -239,18 +222,15 @@ export const Scans: React.FC = () => {
                 className="w-full px-3 py-2 bg-background border border-input rounded-md text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               >
                 <option value="">All Types</option>
-                <option value="org_repos">Organization Repositories</option>
-                <option value="org_users">Organization Users</option>
-                <option value="search_code">Search Code</option>
-                <option value="search_commits">Search Commits</option>
-                <option value="search_issues">Search Issues</option>
-                <option value="search_repos">Search Repositories</option>
-                <option value="search_users">Search Users</option>
-                <option value="js_bundles">JavaScript Bundles</option>
-                <option value="js_domain">JavaScript Domain</option>
-                <option value="gitlab_group">GitLab Group</option>
-                <option value="gitlab_instance">GitLab Instance</option>
-                <option value="gitlab_search_projects">GitLab Search Projects</option>
+                {SCAN_TYPE_GROUPS.map((group) => (
+                  <optgroup key={group} label={group}>
+                    {SCAN_TYPES.filter((type) => type.group === group).map((type) => (
+                      <option key={type.value} value={type.value}>
+                        {type.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
               </select>
             </div>
 
@@ -408,7 +388,7 @@ export const Scans: React.FC = () => {
                         to={`/scans/${scan.id}`}
                         className="text-sm font-medium text-primary hover:underline"
                       >
-                        {formatScanType(scan.type)}
+                        {scanTypeLabel(scan.type)}
                       </Link>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
@@ -446,12 +426,21 @@ export const Scans: React.FC = () => {
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm">
-                      <Link
-                        to={`/findings?scan=${scan.id}`}
-                        className="text-primary hover:text-primary/80 font-medium"
-                      >
-                        View Findings
-                      </Link>
+                      {scan.type === 'domain_hosts' ? (
+                        <Link
+                          to={`/assets/hosts?scan=${scan.id}`}
+                          className="text-primary hover:text-primary/80 font-medium"
+                        >
+                          View Hosts
+                        </Link>
+                      ) : (
+                        <Link
+                          to={`/findings?scan=${scan.id}`}
+                          className="text-primary hover:text-primary/80 font-medium"
+                        >
+                          View Findings
+                        </Link>
+                      )}
                     </td>
                   </tr>
                 ))}

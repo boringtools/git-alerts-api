@@ -5,6 +5,8 @@ import type {
   Scan,
   CreateScanRequest,
   Finding,
+  Asset,
+  AssetDomain,
   PaginatedResponse,
   IgnoreFindingType,
   IgnoreFindingDomain,
@@ -119,6 +121,49 @@ export const findingsApi = {
 
   delete: async (id: number): Promise<void> => {
     await apiClient.delete(`/findings/${id}/`);
+  },
+};
+
+// Assets API
+export const assetsApi = {
+  list: async (params?: {
+    domain?: string;
+    state?: string;
+    search?: string;
+    scan?: number;
+    page?: number;
+    page_size?: number;
+  }): Promise<PaginatedResponse<Asset>> => {
+    const queryParams = new URLSearchParams();
+    if (params?.domain) queryParams.append('domain', params.domain);
+    if (params?.state) queryParams.append('state', params.state);
+    if (params?.search) queryParams.append('search', params.search);
+    if (params?.scan) queryParams.append('scan', params.scan.toString());
+    if (params?.page) queryParams.append('page', params.page.toString());
+    if (params?.page_size) queryParams.append('page_size', params.page_size.toString());
+
+    const response = await apiClient.get<PaginatedResponse<Asset>>(
+      `/assets/?${queryParams.toString()}`
+    );
+    return response.data;
+  },
+
+  listDomains: async (params?: {
+    search?: string;
+    page?: number;
+  }): Promise<PaginatedResponse<AssetDomain>> => {
+    const queryParams = new URLSearchParams();
+    if (params?.search) queryParams.append('search', params.search);
+    if (params?.page) queryParams.append('page', params.page.toString());
+
+    const response = await apiClient.get<PaginatedResponse<AssetDomain>>(
+      `/assets/domains/?${queryParams.toString()}`
+    );
+    return response.data;
+  },
+
+  deleteDomain: async (domain: string): Promise<void> => {
+    await apiClient.delete(`/assets/domains/${encodeURIComponent(domain)}/`);
   },
 };
 

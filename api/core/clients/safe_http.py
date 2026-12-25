@@ -53,6 +53,10 @@ class FetchError(Exception):
     """The URL was allowed but could not be fetched."""
 
 
+class _BodyFull(Exception):
+    """Internal: a truncated read has reached its size limit."""
+
+
 @dataclass
 class SafeResponse:
     url: str
@@ -137,10 +141,19 @@ _FIXED_HEADERS = frozenset(
 class SafeHttpClient:
     """GET-only HTTP client with the SSRF checks described in the module docstring"""
 
-    def __init__(self, timeout: int = 15, total_timeout: int = 60, max_redirects: int = 5):
+    def __init__(
+        self,
+        timeout: int = 15,
+        total_timeout: int = 60,
+        max_redirects: int = 5,
+        follow_redirects: bool = True,
+    ):
         self.timeout = timeout
         self.total_timeout = total_timeout
         self.max_redirects = max_redirects
+        # False returns a redirect as the response, with its `location` header,
+        # so the caller sends exactly one request and never leaves the host.
+        self.follow_redirects = follow_redirects
         self._ssl_context = ssl.create_default_context()
 
     def get(
@@ -149,6 +162,7 @@ class SafeHttpClient:
         max_bytes: int,
         host_allowed: Optional[Callable[[str], bool]] = None,
         headers: Optional[dict] = None,
+        truncate: bool = False,
     ) -> SafeResponse:
         """Fetch the URL
 
@@ -159,6 +173,9 @@ class SafeHttpClient:
             headers: extra request headers, for example an API token. They are
                 sent to the host of `url` only. A redirect to another host is
                 followed without them, so a token never leaves its own host.
+            truncate: when True a body over `max_bytes` is cut at the limit
+                instead of failing the request. For callers that only need
+                the start of a page.
 
         Raises:
             UnsafeUrlError: the URL, or a redirect on the way, is not allowed
@@ -179,11 +196,11 @@ class SafeHttpClient:
             address = resolve_public_ipv4(host)
             extra = headers if host == first_host else None
             status, response_headers, body = self._request(
-                address, host, path, max_bytes, deadline, extra
+                address, host, path, max_bytes, deadline, extra, truncate
             )
 
             location = response_headers.get("location")
-            if status in REDIRECT_STATUSES and location:
+            if self.follow_redirects and status in REDIRECT_STATUSES and location:
                 current = urljoin(current, location)
                 continue
 
@@ -193,7 +210,9 @@ class SafeHttpClient:
 
         raise FetchError("too many redirects")
 
-    def _request(self, address, host, path, max_bytes, deadline, extra_headers=None):
+    def _request(
+        self, address, host, path, max_bytes, deadline, extra_headers=None, truncate=False
+    ):
         """Send one GET to the checked address and return (status, headers, body)"""
         # The caller may replace User-Agent and Accept and add its own headers.
         # The headers this client depends on cannot be replaced.
@@ -221,7 +240,7 @@ class SafeHttpClient:
             if response.status in REDIRECT_STATUSES and headers.get("location"):
                 return response.status, headers, b""
 
-            body = self._read_body(response, headers, max_bytes, deadline)
+            body = self._read_body(response, headers, max_bytes, deadline, truncate)
             return response.status, headers, body
 
         except (OSError, http.client.HTTPException, zlib.error, ValueError) as e:
@@ -247,8 +266,12 @@ class SafeHttpClient:
         return connection
 
     @staticmethod
-    def _read_body(response, headers, max_bytes, deadline) -> bytes:
-        """Read the body in chunks, decompressing as it goes, up to max_bytes"""
+    def _read_body(response, headers, max_bytes, deadline, truncate=False) -> bytes:
+        """Read the body in chunks, decompressing as it goes, up to max_bytes
+
+        A body over the limit fails the request, or with `truncate` is cut at
+        the limit and the rest is left unread.
+        """
         encoding = headers.get("content-encoding", "").strip().lower()
 
         if encoding in ("", "identity"):
@@ -265,25 +288,31 @@ class SafeHttpClient:
             nonlocal size
             size += len(data)
             if size > max_bytes:
-                raise FetchError("the response is larger than the size limit")
+                if not truncate:
+                    raise FetchError("the response is larger than the size limit")
+                chunks.append(data[: max_bytes - (size - len(data))])
+                raise _BodyFull()
             chunks.append(data)
 
-        while True:
-            if time.monotonic() > deadline:
-                raise FetchError("the request took too long")
+        try:
+            while True:
+                if time.monotonic() > deadline:
+                    raise FetchError("the request took too long")
 
-            raw = response.read(65536)
-            if not raw:
-                break
+                raw = response.read(65536)
+                if not raw:
+                    break
 
-            if decoder is None:
-                keep(raw)
-            else:
-                # Ask for one byte more than what is left, so a body that would
-                # go over the limit is noticed without inflating all of it.
-                keep(decoder.decompress(raw, max_bytes - size + 1))
+                if decoder is None:
+                    keep(raw)
+                else:
+                    # Ask for one byte more than what is left, so a body that would
+                    # go over the limit is noticed without inflating all of it.
+                    keep(decoder.decompress(raw, max_bytes - size + 1))
 
-        if decoder is not None:
-            keep(decoder.flush())
+            if decoder is not None:
+                keep(decoder.flush())
+        except _BodyFull:
+            pass
 
         return b"".join(chunks)

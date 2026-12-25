@@ -169,8 +169,12 @@ class TestCreate:
     def test_every_scan_type_is_accepted(
         self, auth_client, connected_github_integration, queue, scan_type
     ):
-        # A website or GitLab instance scan takes a hostname, the rest take free text.
-        takes_hostname = scan_type.startswith("js_") or scan_type == "gitlab_instance"
+        # A website, domain hosts or GitLab instance scan takes a hostname, the
+        # rest take free text.
+        takes_hostname = scan_type.startswith("js_") or scan_type in (
+            "gitlab_instance",
+            "domain_hosts",
+        )
         value = "acme.example.com" if takes_hostname else "acme"
         response = auth_client.post(
             "/scans/", {"type": scan_type, "value": value}, format="json"

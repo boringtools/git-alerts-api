@@ -45,6 +45,20 @@ class ScanSerializer(serializers.ModelSerializer):
                 )
             attrs["value"] = value
 
+        # A domain hosts scan does not use GitHub either. The worker looks the
+        # domain up and sends requests to its hosts, so it must be a hostname.
+        is_domain_hosts_scan = type == Scan.ScanTypes.DOMAIN_HOSTS
+
+        if is_domain_hosts_scan:
+            try:
+                value = normalize_hostname(value)
+            except ValueError:
+                raise serializers.ValidationError(
+                    "For a domain hosts scan the value must be a domain "
+                    "such as example.com, without a scheme, port or path."
+                )
+            attrs["value"] = value
+
         # A GitLab scan reads public projects only. It needs no integration:
         # a GitLab token is optional and only raises the gitlab.com rate limit.
         is_gitlab_scan = type in (
@@ -92,7 +106,7 @@ class ScanSerializer(serializers.ModelSerializer):
             provider=UserIntegration.Provider.GITHUB
         ).first()
 
-        if not is_js_scan and not is_gitlab_scan and (
+        if not is_js_scan and not is_gitlab_scan and not is_domain_hosts_scan and (
             not github_integration or github_integration.status != UserIntegration.Status.CONNECTED
         ):
             raise serializers.ValidationError(

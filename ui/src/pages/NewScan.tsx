@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { scansApi } from '@/services/api';
+import { SCAN_TYPES, SCAN_TYPE_GROUPS } from '@/lib/scan-types';
 import type { ScanType } from '@/types';
 import type { AxiosError } from 'axios';
 
@@ -10,73 +11,6 @@ type ApiErrorBody =
   | string
   | { non_field_errors?: string[]; detail?: string; [field: string]: string | string[] | undefined };
 
-const SCAN_TYPES: { value: ScanType; label: string; description: string }[] = [
-  {
-    value: 'org_repos',
-    label: 'Organization Repositories',
-    description: 'Scan all repositories in a GitHub organization',
-  },
-  {
-    value: 'org_users',
-    label: 'Organization Users',
-    description: 'Scan repositories of all members in an organization',
-  },
-  {
-    value: 'search_code',
-    label: 'Search Code',
-    description: 'Scan repositories from GitHub code search results',
-  },
-  {
-    value: 'search_commits',
-    label: 'Search Commits',
-    description: 'Scan repositories from GitHub commit search results',
-  },
-  {
-    value: 'search_issues',
-    label: 'Search Issues',
-    description: 'Scan repositories from GitHub issue/PR search results',
-  },
-  {
-    value: 'search_repos',
-    label: 'Search Repositories',
-    description: 'Scan repositories from GitHub repository search',
-  },
-  {
-    value: 'search_users',
-    label: 'Search Users',
-    description: 'Scan repositories from GitHub user search results',
-  },
-  {
-    value: 'js_bundles',
-    label: 'JavaScript Bundles',
-    description:
-      'Scan the page, scripts and source maps a website serves. No GitHub integration needed.',
-  },
-  {
-    value: 'js_domain',
-    label: 'JavaScript Domain',
-    description:
-      'Find the sub-domains of a domain, then scan the JavaScript each one serves. Needs subfinder installed on the server.',
-  },
-  {
-    value: 'gitlab_group',
-    label: 'GitLab Group',
-    description:
-      'Scan the public projects of a GitLab group and its subgroups, on gitlab.com or a self-hosted GitLab. No integration needed.',
-  },
-  {
-    value: 'gitlab_instance',
-    label: 'GitLab Instance',
-    description:
-      'Scan every public project of a self-hosted GitLab, up to 2,000 projects. No integration needed.',
-  },
-  {
-    value: 'gitlab_search_projects',
-    label: 'GitLab Search Projects',
-    description:
-      'Scan public gitlab.com projects whose name, path or description matches a term, newest first, up to 500 projects. No integration needed.',
-  },
-];
 
 export const NewScan: React.FC = () => {
   const navigate = useNavigate();
@@ -104,7 +38,7 @@ export const NewScan: React.FC = () => {
       <div>
         <h1 className="text-3xl font-bold text-foreground">Create New Scan</h1>
         <p className="text-muted-foreground mt-2">
-          Configure a new security scan for GitHub repositories, GitLab projects or a website
+          Scan GitHub repositories, GitLab projects or a website for secrets, or list the hosts of a domain
         </p>
       </div>
 
@@ -112,19 +46,24 @@ export const NewScan: React.FC = () => {
         {/* Scan Type Selection */}
         <div className="bg-card border border-border rounded-lg p-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-foreground mb-2">
+            <label htmlFor="scan-type" className="block text-sm font-medium text-foreground mb-2">
               Scan Type
             </label>
             <select
+              id="scan-type"
               value={scanType}
               onChange={(e) => setScanType(e.target.value as ScanType)}
               className="w-full px-3 py-2 bg-background border border-input rounded-md text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               required
             >
-              {SCAN_TYPES.map((type) => (
-                <option key={type.value} value={type.value}>
-                  {type.label}
-                </option>
+              {SCAN_TYPE_GROUPS.map((group) => (
+                <optgroup key={group} label={group}>
+                  {SCAN_TYPES.filter((type) => type.group === group).map((type) => (
+                    <option key={type.value} value={type.value}>
+                      {type.label}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
             {selectedType && (
@@ -219,6 +158,7 @@ function getQueryPlaceholder(scanType: ScanType): string {
     case 'js_bundles':
       return 'e.g., app.example.com';
     case 'js_domain':
+    case 'domain_hosts':
       return 'e.g., example.com';
     case 'gitlab_group':
       return 'e.g., my-group/subgroup';
@@ -237,6 +177,7 @@ function getQueryLabel(scanType: ScanType): string {
     case 'gitlab_instance':
       return 'Hostname';
     case 'js_domain':
+    case 'domain_hosts':
       return 'Domain';
     case 'gitlab_group':
       return 'Group';
@@ -265,6 +206,8 @@ function getQueryHelp(scanType: ScanType): string {
       return 'Enter a hostname only, without https://, a port or a path. Scripts on its subdomains are included; other domains are not fetched.';
     case 'js_domain':
       return 'Enter a domain only, without https://, a port or a path. Sub-domains are found from public sources, then each one is scanned.';
+    case 'domain_hosts':
+      return 'Enter a domain only, without https://, a port or a path. Sub-domains are found from public sources, then each one gets a single HTTPS request.';
     case 'gitlab_group':
       return 'Enter a group path on gitlab.com, or the https URL of a group on a self-hosted GitLab (https://gitlab.example.com/my-group). Only public projects are scanned.';
     case 'gitlab_instance':

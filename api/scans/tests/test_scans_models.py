@@ -20,6 +20,7 @@ def test_scan_types_are_stable():
         "gitlab_group",
         "gitlab_instance",
         "gitlab_search_projects",
+        "domain_hosts",
     }
 
 

@@ -3,10 +3,12 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AssetDomains } from '@/pages/AssetDomains';
+import { Assets } from '@/pages/Assets';
 import { Dashboard } from '@/pages/Dashboard';
 import { Findings } from '@/pages/Findings';
 import { Scans } from '@/pages/Scans';
-import type { Finding, PaginatedResponse, Scan } from '@/types';
+import type { Asset, AssetDomain, Finding, PaginatedResponse, Scan } from '@/types';
 
 /**
  * Scans and findings arrive one page at a time. These tests cover what the
@@ -16,9 +18,14 @@ import type { Finding, PaginatedResponse, Scan } from '@/types';
 const api = vi.hoisted(() => ({
   scans: { list: vi.fn(), delete: vi.fn() },
   findings: { list: vi.fn(), delete: vi.fn(), update: vi.fn() },
+  assets: { list: vi.fn(), listDomains: vi.fn(), deleteDomain: vi.fn() },
 }));
 
-vi.mock('@/services/api', () => ({ scansApi: api.scans, findingsApi: api.findings }));
+vi.mock('@/services/api', () => ({
+  scansApi: api.scans,
+  findingsApi: api.findings,
+  assetsApi: api.assets,
+}));
 
 const scan = (id: number): Scan =>
   ({
@@ -178,5 +185,131 @@ describe('Dashboard', () => {
     expect(api.findings.list).toHaveBeenCalledWith({ page_size: 5 });
     expect(api.scans.list).toHaveBeenCalledWith({ status: 'queued', page_size: 1 });
     expect(api.scans.list).toHaveBeenCalledWith({ status: 'in_progress', page_size: 1 });
+  });
+});
+
+describe('Assets page', () => {
+  const asset = (id: number, extra: Partial<Asset> = {}): Asset => ({
+    id,
+    scan: 7,
+    domain: 'example.com',
+    host: `h${id}.example.com`,
+    state: 'live',
+    ip: '93.184.216.34',
+    cname: '',
+    http_status: 200,
+    title: `Title ${id}`,
+    server: 'nginx',
+    redirect_to: '',
+    error: '',
+    first_seen: '2026-12-01T10:00:00Z',
+    last_seen: '2026-12-02T10:00:00Z',
+    last_probed_at: '2026-12-02T10:00:00Z',
+    ...extra,
+  });
+
+  it('asks for the page and filters in the URL', async () => {
+    api.assets.list.mockResolvedValue(pageOf([asset(1)], 60));
+
+    renderAt('/assets?scan=7&state=live&page=2', <Assets />);
+
+    await screen.findByText('h1.example.com');
+    expect(api.assets.list).toHaveBeenCalledWith({
+      domain: undefined,
+      state: 'live',
+      search: undefined,
+      scan: 7,
+      page: 2,
+    });
+    expect(screen.getByText('Showing 26-50 of 60')).toBeTruthy();
+  });
+
+  it('links the host over https and shows a redirect target as text only', async () => {
+    api.assets.list.mockResolvedValue(
+      pageOf([asset(1, { http_status: 302, redirect_to: 'javascript:alert(1)' })], 1),
+    );
+
+    renderAt('/assets', <Assets />);
+
+    const hostLink = await screen.findByRole('link', { name: 'h1.example.com' });
+    expect(hostLink.getAttribute('href')).toBe('https://h1.example.com/');
+    expect(hostLink.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(screen.getByText('Redirects to javascript:alert(1)')).toBeTruthy();
+    // The only other link is the way back to the domain list.
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      '/assets',
+      'https://h1.example.com/',
+    ]);
+  });
+
+  it('ignores a scan filter that is not a number', async () => {
+    api.assets.list.mockResolvedValue(pageOf([], 0));
+
+    renderAt('/assets?scan=abc', <Assets />);
+
+    await waitFor(() => expect(api.assets.list).toHaveBeenCalled());
+    expect(api.assets.list.mock.calls[0][0].scan).toBeUndefined();
+  });
+});
+
+describe('Asset domains page', () => {
+  const domain = (name: string, extra: Partial<AssetDomain> = {}): AssetDomain => ({
+    domain: name,
+    total: 10,
+    live: 4,
+    unreachable: 0,
+    unresolved: 6,
+    internal: 0,
+    unprobed: 0,
+    last_seen: '2026-12-02T10:00:00Z',
+    ...extra,
+  });
+
+  it('asks for the page and search in the URL', async () => {
+    api.assets.listDomains.mockResolvedValue(pageOf([domain('example.com')], 60));
+
+    renderAt('/assets?search=exam&page=2', <AssetDomains />);
+
+    await screen.findByText('example.com');
+    expect(api.assets.listDomains).toHaveBeenCalledWith({ search: 'exam', page: 2 });
+    expect(screen.getByText('Showing 26-50 of 60')).toBeTruthy();
+  });
+
+  it('links a domain and its non-zero counts to the filtered hosts', async () => {
+    api.assets.listDomains.mockResolvedValue(pageOf([domain('example.com')], 1));
+
+    renderAt('/assets', <AssetDomains />);
+
+    const domainLink = await screen.findByRole('link', { name: 'example.com' });
+    expect(domainLink.getAttribute('href')).toBe('/assets/hosts?domain=example.com');
+    expect(screen.getByRole('link', { name: '4' }).getAttribute('href')).toBe(
+      '/assets/hosts?domain=example.com&state=live',
+    );
+    expect(screen.getByRole('link', { name: '6' }).getAttribute('href')).toBe(
+      '/assets/hosts?domain=example.com&state=unresolved',
+    );
+    // Zero counts are not links.
+    expect(screen.queryByRole('link', { name: '0' })).toBeNull();
+  });
+
+  it('deletes a domain only after the user confirms', async () => {
+    api.assets.listDomains.mockResolvedValue(pageOf([domain('example.com')], 1));
+    api.assets.deleteDomain.mockResolvedValue(undefined);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+
+    renderAt('/assets', <AssetDomains />);
+    const button = await screen.findByRole('button', { name: 'Delete example.com' });
+
+    fireEvent.click(button);
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('example.com and its 10 hosts'));
+    expect(api.assets.deleteDomain).not.toHaveBeenCalled();
+
+    confirm.mockReturnValue(true);
+    fireEvent.click(button);
+    await waitFor(() => expect(api.assets.deleteDomain).toHaveBeenCalledWith('example.com'));
+    // The list is read again after the delete.
+    await waitFor(() => expect(api.assets.listDomains).toHaveBeenCalledTimes(2));
+
+    confirm.mockRestore();
   });
 });

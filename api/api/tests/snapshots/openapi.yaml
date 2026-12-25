@@ -214,6 +214,145 @@ paths:
               schema:
                 $ref: '#/components/schemas/TokenRefresh'
           description: ''
+  /assets/:
+    get:
+      operationId: assets_list
+      description: API view for listing the hosts found by the user's scans
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - assets
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAssetList'
+          description: ''
+  /assets/{id}/:
+    get:
+      operationId: assets_retrieve
+      description: API view for retrieving and deleting individual assets
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - assets
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Asset'
+          description: ''
+    delete:
+      operationId: assets_destroy
+      description: API view for retrieving and deleting individual assets
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - assets
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /assets/domains/:
+    get:
+      operationId: assets_domains_list
+      description: API view for listing the user's domains with host counts per state
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - assets
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAssetDomainList'
+          description: ''
+  /assets/domains/{domain}/:
+    delete:
+      operationId: assets_domains_destroy
+      description: Delete all of the user's assets under the domain. Scans are kept.
+      parameters:
+      - in: path
+        name: domain
+        schema:
+          type: string
+        required: true
+      tags:
+      - assets
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /finding-ignores/domains/:
     get:
       operationId: finding_ignores_domains_list
@@ -851,6 +990,109 @@ paths:
           description: ''
 components:
   schemas:
+    Asset:
+      type: object
+      description: Read-only view of an asset. Assets are written by scans only.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        scan:
+          type: integer
+          readOnly: true
+          nullable: true
+        domain:
+          type: string
+          readOnly: true
+        host:
+          type: string
+          readOnly: true
+        state:
+          allOf:
+          - $ref: '#/components/schemas/StateEnum'
+          readOnly: true
+        ip:
+          type: string
+          readOnly: true
+          nullable: true
+        cname:
+          type: string
+          readOnly: true
+        http_status:
+          type: integer
+          readOnly: true
+          nullable: true
+        title:
+          type: string
+          readOnly: true
+        server:
+          type: string
+          readOnly: true
+        redirect_to:
+          type: string
+          readOnly: true
+        error:
+          type: string
+          readOnly: true
+        first_seen:
+          type: string
+          format: date-time
+          readOnly: true
+        last_seen:
+          type: string
+          format: date-time
+          readOnly: true
+        last_probed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - cname
+      - domain
+      - error
+      - first_seen
+      - host
+      - http_status
+      - id
+      - ip
+      - last_probed_at
+      - last_seen
+      - redirect_to
+      - scan
+      - server
+      - state
+      - title
+    AssetDomain:
+      type: object
+      description: One scanned domain with the number of its hosts in each state
+      properties:
+        domain:
+          type: string
+        total:
+          type: integer
+        live:
+          type: integer
+        unreachable:
+          type: integer
+        unresolved:
+          type: integer
+        internal:
+          type: integer
+        unprobed:
+          type: integer
+        last_seen:
+          type: string
+          format: date-time
+      required:
+      - domain
+      - internal
+      - last_seen
+      - live
+      - total
+      - unprobed
+      - unreachable
+      - unresolved
     Finding:
       type: object
       description: Serializer for finding model
@@ -950,6 +1192,52 @@ components:
       - created_at
       - id
       - type
+    PaginatedAssetDomainList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssetDomain'
+    PaginatedAssetList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Asset'
     PaginatedFindingList:
       type: object
       required:
@@ -1146,6 +1434,20 @@ components:
         * `in_progress` - In Progress
         * `completed` - Completed
         * `failed` - Failed
+    StateEnum:
+      enum:
+      - unprobed
+      - live
+      - unreachable
+      - unresolved
+      - internal
+      type: string
+      description: |-
+        * `unprobed` - Not probed
+        * `live` - Live
+        * `unreachable` - Unreachable
+        * `unresolved` - Unresolved
+        * `internal` - Internal address
     SystemSettings:
       type: object
       properties:
@@ -1213,20 +1515,22 @@ components:
       - gitlab_group
       - gitlab_instance
       - gitlab_search_projects
+      - domain_hosts
       type: string
       description: |-
-        * `org_repos` - Organization Repositories
-        * `org_users` - Organization Users
-        * `search_code` - Search Code
-        * `search_commits` - Search Commits
-        * `search_issues` - Search Issues
-        * `search_repos` - Search Repositories
-        * `search_users` - Search Users
-        * `js_bundles` - JavaScript Bundles
-        * `js_domain` - JavaScript Domain
-        * `gitlab_group` - GitLab Group
-        * `gitlab_instance` - GitLab Instance
-        * `gitlab_search_projects` - GitLab Search Projects
+        * `org_repos` - GitHub: Organization Repositories
+        * `org_users` - GitHub: Organization Members
+        * `search_code` - GitHub: Code Search
+        * `search_commits` - GitHub: Commit Search
+        * `search_issues` - GitHub: Issue Search
+        * `search_repos` - GitHub: Repository Search
+        * `search_users` - GitHub: User Search
+        * `js_bundles` - Website JavaScript: Single Site
+        * `js_domain` - Website JavaScript: Domain and Sub-domains
+        * `gitlab_group` - GitLab: Group
+        * `gitlab_instance` - GitLab: Self-Hosted Instance
+        * `gitlab_search_projects` - GitLab: Project Search
+        * `domain_hosts` - Assets: Host Discovery
     UserIntegration:
       type: object
       description: Serializer for creating and updating an integration token

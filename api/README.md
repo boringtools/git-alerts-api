@@ -156,6 +156,7 @@ curl http://localhost:8000/scans/1/ \
 | `gitlab_group` | Public projects of a GitLab group and its subgroups | `my-group/subgroup` |
 | `gitlab_instance` | Every public project of a self-hosted GitLab | `gitlab.example.com` |
 | `gitlab_search_projects` | Public gitlab.com projects matching a term | `deploy-scripts` or `topic:ansible` |
+| `domain_hosts` | A domain's sub-domains, each probed and saved as an asset | `example.com` |
 
 `js_bundles` needs no GitHub integration. The value is a bare public hostname (no scheme, port or path).
 The scanner fetches `https://<hostname>/`, then the scripts that page names on the same host or its
@@ -172,6 +173,24 @@ first-party, so a sub-domain may redirect to a sibling. A secret seen on several
 Counters: total = hosts found, scanned = hosts with a page that was scanned, ignored = hosts with no
 public address, no website, the same page as an earlier host, or over the limit. The scan fails if
 subfinder is not installed.
+
+`domain_hosts` builds the asset inventory. It lists the domain's sub-domains with subfinder, sends one
+`GET https://<host>/` to each, and saves every host as an asset (`GET /assets/`, filters `domain`,
+`state`, `http_status`, `scan`, and `search`; `GET /assets/domains/` gives one row per domain with the
+number of hosts in each state, and `DELETE /assets/domains/<domain>/` removes a domain's assets and keeps
+its scans). It scans no secrets and creates no findings. An asset's
+`state` is `live` (answered, with any status code), `unreachable` (resolves to a public address but
+HTTPS failed; `error` says why), `unresolved` (no address), `internal` (resolves to a non-public address
+and is not contacted) or `unprobed` (over the limit of 3,000 probes per scan). A redirect is recorded in
+`redirect_to` and not followed, so no request goes to another host. The same rules as `js_bundles` apply
+to each request: HTTPS on port 443, public IPv4 only, certificate verified, so a host with an expired or
+mismatched certificate is `unreachable`. A host is stored once per user and updated by later scans
+(`first_seen`, `last_seen`); deleting a scan keeps its assets. `cname` holds the names the host is an
+alias for, in order, joined by `, `. It is read for every host, also one that no longer resolves, which
+is what a sub-domain takeover check starts from. `title`, `server`, `redirect_to` and `cname` are text
+from the host's own response or DNS and are untrusted. Counters: total = hosts found, scanned = live
+hosts, ignored = hosts that did not answer or were not probed. Only scan domains you own or are allowed
+to test.
 
 `gitlab_group` and `gitlab_instance` list public projects through the GitLab API and scan each one the
 same way as a GitHub repository (same skip window, ignore lists and findings). They need no integration.

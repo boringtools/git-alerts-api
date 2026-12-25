@@ -7,11 +7,20 @@ import pytest
 import responses
 
 from tests.conftest import API_BASE_URL
-from tools import finding_tools, integration_tools, scan_tools, server_tools, settings_tools
+from tools import (
+    asset_tools,
+    finding_tools,
+    integration_tools,
+    scan_tools,
+    server_tools,
+    settings_tools,
+)
 from utils.api_client import GitAlertsAPIClient
 
 SCAN = {"id": 7, "type": "org_repos", "value": "acme", "status": "queued"}
 FINDING = {"id": 3, "type": "AWS", "validated": False}
+ASSET = {"id": 5, "host": "app.example.com", "state": "live"}
+ASSET_DOMAIN = {"domain": "example.com", "total": 3, "live": 1}
 
 
 def api_page(results, count=None, has_next=False):
@@ -75,6 +84,21 @@ TOOL_CONTRACT = [
         finding_tools.list_all_findings, {}, api_page([FINDING]),
         {"method": "GET", "path": "/findings/", "params": {"page": 1}},
         {"findings": [FINDING], "count": 1, "page": 1, "next_page": None},
+    ),
+    (
+        asset_tools.list_assets, {}, api_page([ASSET]),
+        {"method": "GET", "path": "/assets/", "params": {"page": 1}},
+        {"assets": [ASSET], "count": 1, "page": 1, "next_page": None},
+    ),
+    (
+        asset_tools.list_asset_domains, {"search": "exam"}, api_page([ASSET_DOMAIN]),
+        {"method": "GET", "path": "/assets/domains/", "params": {"page": 1, "search": "exam"}},
+        {"domains": [ASSET_DOMAIN], "count": 1, "page": 1, "next_page": None},
+    ),
+    (
+        asset_tools.delete_asset_domain, {"domain": "example.com"}, None,
+        {"method": "DELETE", "path": "/assets/domains/example.com/"},
+        {"success": True, "message": "Assets of example.com deleted successfully"},
     ),
     (
         finding_tools.get_finding_details, {"id": 3}, FINDING,
@@ -193,6 +217,7 @@ class TestCreateScan:
             "gitlab_group",
             "gitlab_instance",
             "gitlab_search_projects",
+            "domain_hosts",
         ],
     )
     def test_accepts_every_scan_type_the_api_supports(self, api, scan_type):
@@ -231,6 +256,22 @@ class TestListAllFindings:
             "search": "billing",
         }
 
+    def test_asset_filters_map_to_their_query_parameters(self, api):
+        api.result = api_page([])
+
+        asset_tools.list_assets(
+            domain="example.com", state="live", http_status=200, scan_id=7, search="admin"
+        )
+
+        assert api.calls[0]["params"] == {
+            "page": 1,
+            "domain": "example.com",
+            "state": "live",
+            "http_status": 200,
+            "scan": 7,
+            "search": "admin",
+        }
+
     def test_validated_false_is_sent_and_not_dropped(self, api):
         api.result = api_page([])
 
@@ -243,6 +284,8 @@ PAGED_TOOLS = [
     (scan_tools.list_all_scans, {}, "scans"),
     (scan_tools.get_scan_findings, {"id": 7}, "findings"),
     (finding_tools.list_all_findings, {}, "findings"),
+    (asset_tools.list_assets, {}, "assets"),
+    (asset_tools.list_asset_domains, {}, "domains"),
 ]
 
 
@@ -357,3 +400,11 @@ def test_consecutive_tool_calls_reuse_one_login():
 
         logins = [c for c in http.calls if c.request.url.endswith("/api/token/")]
         assert len(logins) == 1
+
+
+@pytest.mark.parametrize("domain", ["", "example.com/../../scans/7", "example.com?x=1", "a#b"])
+def test_delete_asset_domain_rejects_anything_that_could_change_the_route(api, domain):
+    with pytest.raises(ValueError, match="bare domain name"):
+        asset_tools.delete_asset_domain(domain)
+
+    assert api.calls == []
