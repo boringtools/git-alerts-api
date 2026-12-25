@@ -1,6 +1,7 @@
 from logging import getLogger
 
 from assets.models import Asset
+from core.clients import dns_client
 from core.clients.host_probe_client import clean_text
 from findings.models import Finding, IgnoreFindingType
 from scans.models import Scan
@@ -16,7 +17,15 @@ class ExposureScanOrchestrator:
     """Runs a `domain_exposures` scan: nuclei over the saved hosts of a domain
 
     The hosts come from the asset inventory, so a Host Discovery scan of the
-    domain has to run first. Two nuclei passes are made:
+    domain has to run first.
+
+    First a check of our own, which only asks DNS: a host that is an alias
+    (CNAME) for a name that has no address is saved as `dangling-cname`. nuclei
+    only reports the case where the target name does not exist at all, and
+    misses a target that exists with no address, which is what a removed
+    CloudFront distribution looks like.
+
+    Then two nuclei passes are made:
 
     - HTTP templates (takeovers, exposed files, misconfigurations) against the
       hosts that answered the last probe;
@@ -46,9 +55,14 @@ class ExposureScanOrchestrator:
         "dns/elasticbeanstalk-takeover.yaml",
     )
 
-    def __init__(self, scan: Scan, nuclei_client):
+    # The type of the findings made by our own DNS check.
+    DANGLING_CNAME = "dangling-cname"
+
+    def __init__(self, scan: Scan, nuclei_client, dns=None):
         self.scan = scan
         self.nuclei_client = nuclei_client
+        # Anything with `cname_chain(host)` and `address_status(host)`.
+        self.dns = dns or dns_client
 
     def run(self):
         """Main orchestrator entry point"""
@@ -101,6 +115,17 @@ class ExposureScanOrchestrator:
             f"hosts_count={total} live_count={len(live_hosts)} aliased_count={len(aliased_hosts)}"
         )
 
+        # Our own check runs first and is saved first: it takes seconds, and
+        # its findings should not wait for the long nuclei run or be lost if
+        # that run fails.
+        candidates = list(
+            assets.filter(state=Asset.State.UNRESOLVED)
+            .exclude(cname="")
+            .order_by("host")
+            .values_list("host", flat=True)[: self.max_hosts]
+        )
+        self.save_findings(self.dangling_cnames(candidates), set(candidates))
+
         # A failed nuclei run raises, which fails the scan. Reporting it as
         # "no findings" would mark unscanned hosts as clean.
         results = []
@@ -116,6 +141,48 @@ class ExposureScanOrchestrator:
             )
 
         self.save_findings(results, targets)
+
+    def dangling_cnames(self, hosts: list[str]) -> list[dict]:
+        """Hosts that are an alias for a name with no address, as nuclei-shaped results
+
+        The inventory says which hosts did not resolve at the last probe. DNS
+        is asked again here, so a record fixed since then is not reported.
+        Only DNS questions are sent; nothing is sent to the alias target.
+        """
+        results = []
+        for host in hosts:
+            chain = self.dns.cname_chain(host)
+            if not chain:
+                continue
+
+            status = self.dns.address_status(host)
+            if status == dns_client.NXDOMAIN:
+                # The target name is gone. Someone may be able to register it.
+                severity, reason = "medium", "a name that does not exist"
+            elif status == dns_client.NODATA:
+                severity, reason = "low", "a name that has no address"
+            else:
+                # It resolves again, or the lookup failed. Neither is a finding.
+                continue
+
+            results.append(
+                {
+                    "template-id": self.DANGLING_CNAME,
+                    "info": {
+                        "name": f"Dangling CNAME: the host is an alias for {reason}",
+                        "severity": severity,
+                    },
+                    "host": host,
+                    "matched-at": host,
+                    "extracted-results": chain,
+                }
+            )
+
+        logger.info(
+            f"event=exposure_scan_dangling_cnames scan_id={self.scan.id} "
+            f"candidates_count={len(hosts)} found_count={len(results)}"
+        )
+        return results
 
     def save_findings(self, results: list[dict], targets: set):
         """Save one Finding per template, host and matcher

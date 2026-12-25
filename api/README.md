@@ -196,7 +196,10 @@ to test.
 `domain_exposures` runs [nuclei](https://github.com/projectdiscovery/nuclei) (`brew install nuclei`, then
 `nuclei -update-templates`) over the hosts already saved for the domain, so a `domain_hosts` scan has to
 run first; the scan is refused with a 400 when the user has no assets for the domain. It is an active
-scan: nuclei sends many requests to every live host. Two passes are made. Live hosts get the
+scan: nuclei sends many requests to every live host. Before nuclei, a DNS-only check of our own saves a
+`dangling-cname` finding for every unresolved host that is an alias for a name with no address: `medium`
+when the target name does not exist, `low` when it exists without an address (a removed CloudFront
+distribution, which nuclei does not report). Then two nuclei passes are made. Live hosts get the
 `http/takeovers`, `http/exposures` and `http/misconfiguration` templates at severity low and above. Hosts
 with a CNAME, also ones that no longer resolve, get three DNS takeover templates. Up to 200 hosts go into
 each pass. Templates tagged `intrusive`, `dos` or `fuzz` are excluded, out-of-band (interactsh) templates

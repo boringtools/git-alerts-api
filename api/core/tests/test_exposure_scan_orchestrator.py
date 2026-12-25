@@ -40,6 +40,26 @@ class FakeNuclei:
         return list(self.http_results if probe_bare_hosts else self.dns_results)
 
 
+class FakeDns:
+    """`status` maps a host to its address status. Hosts not listed resolve."""
+
+    def __init__(self, status=None, chains=None):
+        self.status = status or {}
+        self.chains = chains
+        self.calls = []
+
+    def cname_chain(self, host):
+        self.calls.append(("cname", host))
+        if self.chains is not None:
+            return list(self.chains.get(host, []))
+        asset = Asset.objects.filter(host=host).first()
+        return [name for name in (asset.cname.split(", ") if asset else []) if name]
+
+    def address_status(self, host):
+        self.calls.append(("address", host))
+        return self.status.get(host, "resolves")
+
+
 def match(host, template="git-config", severity="medium", **extra):
     result = {
         "template-id": template,
@@ -78,8 +98,11 @@ def inventory(user, make_asset):
     make_asset(user, "db.example.com", state="unreachable")
 
 
-def run(scan, nuclei, **overrides):
-    orchestrator = ExposureScanOrchestrator(scan=scan, nuclei_client=nuclei)
+def run(scan, nuclei, dns=None, **overrides):
+    # No test asks real DNS: without a fake of its own, every host resolves.
+    orchestrator = ExposureScanOrchestrator(
+        scan=scan, nuclei_client=nuclei, dns=dns or FakeDns()
+    )
     for name, value in overrides.items():
         setattr(orchestrator, name, value)
     orchestrator.run()
@@ -329,3 +352,93 @@ class TestFindings:
         finding = Finding.objects.get()
         assert finding.severity == "info"
         assert finding.value == "7"
+
+
+class TestDanglingCname:
+    def test_alias_for_a_name_that_does_not_exist_is_a_medium_finding(
+        self, exposure_scan, inventory
+    ):
+        dns = FakeDns(status={"old.example.com": "nxdomain"})
+
+        run(exposure_scan, FakeNuclei(), dns=dns)
+
+        finding = Finding.objects.get()
+        assert finding.kind == "exposure"
+        assert finding.type == "dangling-cname"
+        assert finding.severity == "medium"
+        assert finding.repository == "https://old.example.com"
+        assert finding.file == "old.example.com"
+        assert finding.value == "gone.herokuapp.com"
+        assert "does not exist" in finding.description
+        assert exposure_scan.total_findings == 1
+
+    def test_alias_for_a_name_without_an_address_is_a_low_finding(
+        self, exposure_scan, inventory
+    ):
+        """The removed CloudFront distribution case, which nuclei does not report."""
+        dns = FakeDns(status={"old.example.com": "nodata"})
+
+        run(exposure_scan, FakeNuclei(), dns=dns)
+
+        finding = Finding.objects.get()
+        assert finding.severity == "low"
+        assert "no address" in finding.description
+
+    def test_whole_alias_chain_is_the_value(self, exposure_scan, inventory):
+        dns = FakeDns(
+            status={"old.example.com": "nxdomain"},
+            chains={"old.example.com": ["x.cdn.net", "gone.elb.amazonaws.com"]},
+        )
+
+        run(exposure_scan, FakeNuclei(), dns=dns)
+
+        assert Finding.objects.get().value == "x.cdn.net; gone.elb.amazonaws.com"
+
+    @pytest.mark.parametrize("status", ["resolves", "unknown"])
+    def test_host_that_resolves_again_or_a_failed_lookup_is_not_a_finding(
+        self, exposure_scan, inventory, status
+    ):
+        run(exposure_scan, FakeNuclei(), dns=FakeDns(status={"old.example.com": status}))
+
+        assert Finding.objects.count() == 0
+
+    def test_host_whose_alias_is_gone_is_not_a_finding(self, exposure_scan, inventory):
+        dns = FakeDns(status={"old.example.com": "nxdomain"}, chains={})
+
+        run(exposure_scan, FakeNuclei(), dns=dns)
+
+        assert Finding.objects.count() == 0
+        assert ("address", "old.example.com") not in dns.calls
+
+    def test_only_unresolved_hosts_with_a_cname_are_checked(self, exposure_scan, inventory):
+        dns = FakeDns()
+
+        run(exposure_scan, FakeNuclei(), dns=dns)
+
+        assert dns.calls == [("cname", "old.example.com"), ("address", "old.example.com")]
+
+    def test_is_saved_even_when_nuclei_fails(self, exposure_scan, inventory):
+        dns = FakeDns(status={"old.example.com": "nxdomain"})
+
+        with pytest.raises(NucleiError):
+            run(exposure_scan, FakeNuclei(error=NucleiError("failed")), dns=dns)
+
+        assert Finding.objects.get().type == "dangling-cname"
+
+    def test_rescan_does_not_duplicate_it(self, exposure_scan, inventory, user, make_scan):
+        dns = FakeDns(status={"old.example.com": "nxdomain"})
+        run(exposure_scan, FakeNuclei(), dns=dns)
+
+        second = make_scan(user, type=Scan.ScanTypes.DOMAIN_EXPOSURES, value=DOMAIN)
+        run(second, FakeNuclei(), dns=dns)
+
+        assert Finding.objects.count() == 1
+        assert second.ignored_findings == 1
+
+    def test_can_be_ignored_by_type(self, exposure_scan, inventory):
+        IgnoreFindingType.objects.create(type="dangling-cname")
+
+        run(exposure_scan, FakeNuclei(), dns=FakeDns(status={"old.example.com": "nxdomain"}))
+
+        assert Finding.objects.count() == 0
+        assert exposure_scan.ignored_findings == 1

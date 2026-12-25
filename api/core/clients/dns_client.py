@@ -64,3 +64,36 @@ def cname_chain(host: str) -> list[str]:
         name = target
 
     return chain
+
+
+# What address_status can say about a name.
+RESOLVES = "resolves"
+NXDOMAIN = "nxdomain"
+NODATA = "nodata"
+UNKNOWN = "unknown"
+
+
+def address_status(host: str) -> str:
+    """Whether the host ends at an address, following its aliases
+
+    Returns:
+        resolves: the host has an IPv4 or IPv6 address
+        nxdomain: the host, or the name its alias chain ends at, does not exist
+        nodata: the name exists but has no address of either kind
+        unknown: the lookup failed (timeout, server failure). Never read
+            this as "no address": a resolver problem is not a dangling record.
+
+    Never raises.
+    """
+    for record_type in ("A", "AAAA"):
+        try:
+            answer = _get_resolver().resolve(host, record_type, raise_on_no_answer=False)
+        except dns.resolver.NXDOMAIN:
+            return NXDOMAIN
+        except (dns.exception.DNSException, OSError, ValueError):
+            return UNKNOWN
+
+        if answer.rrset is not None and len(answer.rrset):
+            return RESOLVES
+
+    return NODATA
