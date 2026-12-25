@@ -5,6 +5,7 @@ import type {
   Scan,
   CreateScanRequest,
   Finding,
+  FindingSourceRow,
   Asset,
   AssetDomain,
   PaginatedResponse,
@@ -109,6 +110,20 @@ export const findingsApi = {
 
     const response = await apiClient.get<PaginatedResponse<Finding>>(
       `/findings/?${queryParams.toString()}`
+    );
+    return response.data;
+  },
+
+  listSources: async (params?: {
+    search?: string;
+    page?: number;
+  }): Promise<PaginatedResponse<FindingSourceRow>> => {
+    const queryParams = new URLSearchParams();
+    if (params?.search) queryParams.append('search', params.search);
+    if (params?.page) queryParams.append('page', params.page.toString());
+
+    const response = await apiClient.get<PaginatedResponse<FindingSourceRow>>(
+      `/findings/sources/?${queryParams.toString()}`
     );
     return response.data;
   },

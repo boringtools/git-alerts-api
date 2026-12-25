@@ -60,5 +60,5 @@ class ScanFindingsView(generics.ListAPIView):
             pk=self.kwargs["pk"],
             user=self.request.user,
         )
-        return scan.findings.all()
+        return scan.findings.select_related("scan")
 

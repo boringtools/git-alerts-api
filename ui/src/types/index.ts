@@ -73,6 +73,8 @@ export type FindingSeverity = '' | 'info' | 'low' | 'medium' | 'high' | 'critica
 export interface Finding {
   id: number;
   scan: number;
+  // The type of the scan that found it. Missing from an older API.
+  scan_type?: ScanType;
   kind: FindingKind;
   severity: FindingSeverity;
   repository: string;
@@ -87,6 +89,17 @@ export interface Finding {
   validated: boolean;
   created_at: string;
   updated_at: string;
+}
+
+// One place findings were found in (a repository, site, workspace or host).
+export interface FindingSourceRow {
+  repository: string;
+  scan_type: ScanType;
+  total: number;
+  unvalidated: number;
+  secrets: number;
+  exposures: number;
+  last_found: string;
 }
 
 // Asset Types

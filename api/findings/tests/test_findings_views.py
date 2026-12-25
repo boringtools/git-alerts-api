@@ -29,6 +29,7 @@ class TestList:
         assert set(row) == {
             "id",
             "scan",
+            "scan_type",
             "kind",
             "severity",
             "repository",
@@ -45,6 +46,7 @@ class TestList:
             "updated_at",
         }
         assert row["scan"] == scan.id
+        assert row["scan_type"] == scan.type
         assert row["value"] == SECRET
         # A finding from the secret scanner is a secret and is not rated.
         assert row["kind"] == "secret"
@@ -344,3 +346,79 @@ class TestIgnoreRules:
         assert [row[field] for row in other_client.get(base).json()] == ["acme.test"]
         assert other_client.delete(f"{base}{created['id']}").status_code == 204
         assert model.objects.count() == 0
+
+
+class TestSources:
+    URL = "/findings/sources/"
+
+    def test_groups_findings_by_where_they_were_found(
+        self, auth_client, user, scan, make_scan, make_finding
+    ):
+        site_scan = make_scan(user, type="js_domain", value="example.com")
+        make_finding(scan, repository="https://github.com/acme/app", value="a")
+        make_finding(scan, repository="https://github.com/acme/app", value="b", validated=True)
+        make_finding(site_scan, repository="https://app.example.com", value="c")
+        make_finding(
+            site_scan, repository="https://app.example.com", value="d",
+            kind="exposure", severity="low",
+        )
+        make_finding(site_scan, repository="https://app.example.com", value="e")
+
+        body = auth_client.get(self.URL).json()
+
+        assert body["count"] == 2
+        rows = {row["repository"]: row for row in body["results"]}
+        repo = rows["https://github.com/acme/app"]
+        assert set(repo) == {
+            "repository", "scan_type", "total", "unvalidated", "secrets", "exposures", "last_found",
+        }
+        assert (repo["total"], repo["unvalidated"], repo["secrets"], repo["exposures"]) == (2, 1, 2, 0)
+        assert repo["scan_type"] == scan.type
+        site = rows["https://app.example.com"]
+        assert (site["total"], site["unvalidated"], site["secrets"], site["exposures"]) == (3, 3, 2, 1)
+        assert site["scan_type"] == "js_domain"
+        assert "value" not in str(body["results"][0].keys())
+
+    def test_newest_source_is_first_by_default(self, auth_client, scan, make_finding):
+        make_finding(scan, repository="https://github.com/acme/old")
+        make_finding(scan, repository="https://github.com/acme/new")
+
+        rows = auth_client.get(self.URL).json()["results"]
+
+        assert [row["repository"] for row in rows] == [
+            "https://github.com/acme/new", "https://github.com/acme/old",
+        ]
+
+    def test_search_filter_and_ordering(self, auth_client, scan, make_finding):
+        make_finding(scan, repository="https://github.com/acme/app")
+        make_finding(scan, repository="https://github.com/acme/app", value="b")
+        make_finding(scan, repository="https://github.com/other/tool", validated=True)
+        make_finding(scan, repository="old.example.com", kind="exposure", severity="low")
+
+        def repos(query):
+            return [r["repository"] for r in auth_client.get(self.URL + query).json()["results"]]
+
+        assert repos("?search=acme") == ["https://github.com/acme/app"]
+        assert repos("?kind=exposure") == ["old.example.com"]
+        assert repos("?validated=true") == ["https://github.com/other/tool"]
+        assert repos("?ordering=-total")[0] == "https://github.com/acme/app"
+        assert repos("?ordering=repository")[0] == "https://github.com/acme/app"
+
+    def test_counts_follow_the_filter(self, auth_client, scan, make_finding):
+        make_finding(scan, repository="https://github.com/acme/app")
+        make_finding(scan, repository="https://github.com/acme/app", value="b", validated=True)
+
+        (row,) = auth_client.get(self.URL + "?validated=false").json()["results"]
+
+        assert row["total"] == 1
+
+    def test_another_users_findings_are_not_counted(
+        self, auth_client, other_client, scan, make_finding
+    ):
+        make_finding(scan, repository="https://github.com/acme/app")
+
+        assert other_client.get(self.URL).json()["count"] == 0
+        assert auth_client.get(self.URL).json()["count"] == 1
+
+    def test_needs_a_signed_in_user(self, anon_client):
+        assert anon_client.get(self.URL).status_code == 401

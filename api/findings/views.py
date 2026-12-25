@@ -1,7 +1,13 @@
 from logging import getLogger
+from django.db.models import Count, Max, Q
 from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
-from .serializers import FindingSerializer, IgnoreFindingTypeSerializer, IgnoreFindingDomainSerializer
+from .serializers import (
+    FindingSerializer,
+    FindingSourceSerializer,
+    IgnoreFindingTypeSerializer,
+    IgnoreFindingDomainSerializer,
+)
 from . models import Finding, IgnoreFindingType, IgnoreFindingDomain
 from core.pagination import StandardPagination
 
@@ -20,7 +26,34 @@ class FindingView(generics.ListAPIView):
     ordering_fields = ["created_at", "type", "repository", "email", "kind", "severity"]
 
     def get_queryset(self):
-        return Finding.objects.filter(scan__user=self.request.user)
+        return Finding.objects.filter(scan__user=self.request.user).select_related("scan")
+
+class FindingSourceView(generics.ListAPIView):
+    """API view for listing where the user's findings were found, with counts"""
+    serializer_class = FindingSourceSerializer
+    permission_classes = [IsAuthenticated]
+    pagination_class = StandardPagination
+
+    filterset_fields = ["kind", "validated"]
+    search_fields = ["repository"]
+    ordering_fields = ["repository", "total", "unvalidated", "last_found"]
+
+    def get_queryset(self):
+        return (
+            Finding.objects.filter(scan__user=self.request.user)
+            .values("repository")
+            .annotate(
+                total=Count("id"),
+                unvalidated=Count("id", filter=Q(validated=False)),
+                secrets=Count("id", filter=Q(kind=Finding.Kind.SECRET)),
+                exposures=Count("id", filter=Q(kind=Finding.Kind.EXPOSURE)),
+                # A source is nearly always found by one type of scan. When
+                # two types found it, one of them is named.
+                scan_type=Max("scan__type"),
+                last_found=Max("created_at"),
+            )
+            .order_by("-last_found", "repository")
+        )
 
 class FindingDetailsView(generics.RetrieveUpdateDestroyAPIView):
     """API view for retrieving and deleting individual findings"""
@@ -29,7 +62,7 @@ class FindingDetailsView(generics.RetrieveUpdateDestroyAPIView):
 
     def get_queryset(self):
         """Returns individual finding belongs to the user"""
-        return Finding.objects.filter(scan__user=self.request.user)
+        return Finding.objects.filter(scan__user=self.request.user).select_related("scan")
 
 class IgnoreFindingTypeView(generics.ListCreateAPIView):
     """API view for the ignored finding types"""

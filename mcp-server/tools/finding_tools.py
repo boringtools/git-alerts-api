@@ -70,6 +70,49 @@ def list_all_findings(
         raise Exception(f"Failed to list findings: {str(e)}")
 
 
+def list_finding_sources(
+    search: str = None,
+    page: int = 1,
+    page_size: int = None
+) -> dict:
+    """
+    List where findings were found, with the number of findings in each place, one page at a time
+
+    A source is a repository, a GitLab project, a website, a Postman workspace
+    or a host. Use this first for an overview, then list_all_findings with
+    `repository` set to a source to read its findings.
+
+    Args:
+        search: Search in the source (repository, site, workspace or host)
+        page: Page number to fetch, starting at 1 (default: 1)
+        page_size: Results per page, 1 to 100 (default: 25)
+
+    Returns:
+        dict: Dictionary containing:
+            - sources: list of sources on this page, each with repository, scan_type,
+              total, unvalidated, secrets and exposures counts and last_found
+            - count: total number of matching sources across all pages
+            - page: the page number that was returned
+            - next_page: the next page number to request, or None on the last page
+    """
+    params = page_params(page, page_size)
+
+    try:
+        client = get_client()
+
+        if search:
+            params["search"] = search
+
+        response = client.request(
+            method="GET",
+            path="/findings/sources/",
+            params=params
+        )
+        return paged_result("sources", response, page)
+    except Exception as e:
+        raise Exception(f"Failed to list finding sources: {str(e)}")
+
+
 def get_finding_details(id: int) -> dict:
     """
     Get detailed information about a specific finding

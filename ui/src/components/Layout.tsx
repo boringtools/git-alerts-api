@@ -1,7 +1,16 @@
 import React from 'react';
-import { Link, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { ThemeToggle } from '@/components/ThemeToggle';
+
+const NAV_LINKS = [
+  { to: '/dashboard', label: 'Dashboard' },
+  { to: '/scans', label: 'Scans' },
+  { to: '/findings', label: 'Findings' },
+  { to: '/assets', label: 'Assets' },
+  { to: '/integrations', label: 'Integrations' },
+  { to: '/settings', label: 'Settings' },
+];
 
 export const Layout: React.FC = () => {
   const { user, logout } = useAuth();
@@ -22,43 +31,22 @@ export const Layout: React.FC = () => {
               <Link to="/" className="text-2xl font-bold text-primary">
                 GitAlerts
               </Link>
-              <nav className="flex space-x-6">
-                <Link
-                  to="/dashboard"
-                  className="text-sm font-medium text-foreground hover:text-primary transition-colors"
-                >
-                  Dashboard
-                </Link>
-                <Link
-                  to="/scans"
-                  className="text-sm font-medium text-foreground hover:text-primary transition-colors"
-                >
-                  Scans
-                </Link>
-                <Link
-                  to="/findings"
-                  className="text-sm font-medium text-foreground hover:text-primary transition-colors"
-                >
-                  Findings
-                </Link>
-                <Link
-                  to="/assets"
-                  className="text-sm font-medium text-foreground hover:text-primary transition-colors"
-                >
-                  Assets
-                </Link>
-                <Link
-                  to="/integrations"
-                  className="text-sm font-medium text-foreground hover:text-primary transition-colors"
-                >
-                  Integrations
-                </Link>
-                <Link
-                  to="/settings"
-                  className="text-sm font-medium text-foreground hover:text-primary transition-colors"
-                >
-                  Settings
-                </Link>
+              <nav className="flex space-x-6" aria-label="Main">
+                {NAV_LINKS.map((link) => (
+                  <NavLink
+                    key={link.to}
+                    to={link.to}
+                    className={({ isActive }) =>
+                      `text-sm font-medium transition-colors border-b-2 pb-1 ${
+                        isActive
+                          ? 'text-primary border-primary'
+                          : 'text-foreground border-transparent hover:text-primary'
+                      }`
+                    }
+                  >
+                    {link.label}
+                  </NavLink>
+                ))}
               </nav>
             </div>
             <div className="flex items-center space-x-4">

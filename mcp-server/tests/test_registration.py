@@ -42,6 +42,7 @@ EXPECTED_TOOLS = {
         "page_size",
     },
     "list_asset_domains": {"search", "page", "page_size"},
+    "list_finding_sources": {"search", "page", "page_size"},
     "delete_asset_domain": {"domain"},
     "get_settings": set(),
     "update_settings": {"skip_recent_days", "verified_only", "org_repos_only"},

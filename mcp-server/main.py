@@ -10,6 +10,7 @@ from tools.scan_tools import (
 )
 from tools.finding_tools import (
     list_all_findings,
+    list_finding_sources,
     get_finding_details,
     update_finding,
     delete_finding,
@@ -50,6 +51,7 @@ mcp.tool(get_scan_findings)
 
 # Finding tools
 mcp.tool(list_all_findings)
+mcp.tool(list_finding_sources)
 mcp.tool(get_finding_details)
 mcp.tool(update_finding)
 mcp.tool(delete_finding)

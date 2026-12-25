@@ -2,7 +2,7 @@ import React from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { scansApi } from '@/services/api';
-import { scanTypeLabel } from '@/lib/scan-types';
+import { scanTypeLabel, scanUnit } from '@/lib/scan-types';
 
 export const ScanDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -96,7 +96,7 @@ export const ScanDetail: React.FC = () => {
             </Link>
           ) : (
             <Link
-              to={`/findings?scan=${scan.id}`}
+              to={`/findings/list?scan=${scan.id}`}
               className="px-4 py-2 bg-primary text-primary-foreground rounded-lg font-medium hover:opacity-90 transition-opacity"
             >
               View Findings
@@ -130,7 +130,7 @@ export const ScanDetail: React.FC = () => {
               </span>
             </div>
             <div>
-              <h3 className="text-sm font-medium text-muted-foreground mb-2">Query/Value</h3>
+              <h3 className="text-sm font-medium text-muted-foreground mb-2">Target</h3>
               <p className="text-foreground text-lg font-mono">{scan.value}</p>
             </div>
             <div>
@@ -145,11 +145,11 @@ export const ScanDetail: React.FC = () => {
           <h2 className="text-xl font-semibold text-foreground mb-4">Statistics</h2>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
             <div className="bg-muted p-4 rounded-lg">
-              <h3 className="text-sm font-medium text-muted-foreground mb-1">Total Repositories</h3>
+              <h3 className="text-sm font-medium text-muted-foreground mb-1">Total {scanUnit(scan.type).plural}</h3>
               <p className="text-3xl font-bold text-foreground">{scan.total_repositories}</p>
             </div>
             <div className="bg-muted p-4 rounded-lg">
-              <h3 className="text-sm font-medium text-muted-foreground mb-1">Scanned</h3>
+              <h3 className="text-sm font-medium text-muted-foreground mb-1">{scanUnit(scan.type).doneLabel}</h3>
               <p className="text-3xl font-bold text-foreground">{scan.scanned_repositories}</p>
             </div>
             <div className="bg-muted p-4 rounded-lg">
@@ -162,7 +162,7 @@ export const ScanDetail: React.FC = () => {
                 {scan.ignored_repositories + scan.ignored_findings}
               </p>
               <p className="text-xs text-muted-foreground mt-1">
-                {scan.ignored_repositories} repos, {scan.ignored_findings} findings
+                {scan.ignored_repositories} {scanUnit(scan.type).plural.toLowerCase()}, {scan.ignored_findings} findings
               </p>
             </div>
           </div>
