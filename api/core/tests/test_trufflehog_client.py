@@ -183,3 +183,94 @@ class TestFailures:
         findings = TruffleHogClient().scan_repository(REPO)
 
         assert [f["value"] for f in findings] == ["real"]
+
+
+WORKDIR = "/tmp/gitalerts-js-example"
+
+
+def fs_line(**overrides):
+    """One line of `trufflehog filesystem --json` output."""
+    data = {
+        "SourceMetadata": {
+            "Data": {"Filesystem": {"file": f"{WORKDIR}/0001.js", "line": 3}}
+        },
+        "DetectorName": "AWS",
+        "DetectorDescription": "AWS access key",
+        "Raw": "AKIAEXAMPLEEXAMPLE00",
+        "Verified": True,
+    }
+    data.update(overrides)
+    return json.dumps(data)
+
+
+class TestScanDirectory:
+    def test_runs_trufflehog_filesystem_with_json_output(self, run):
+        TruffleHogClient().scan_directory(WORKDIR)
+
+        command, kwargs = run.calls[0]
+        assert command == [
+            "trufflehog",
+            "filesystem",
+            WORKDIR,
+            "--json",
+            "--no-update",
+            "--only-verified",
+        ]
+        assert kwargs["timeout"] == 600
+        assert kwargs["capture_output"] is True
+        assert kwargs["text"] is True
+        assert "shell" not in kwargs
+
+    def test_unverified_findings_can_be_included(self, run):
+        TruffleHogClient().scan_directory(WORKDIR, only_verified=False)
+
+        command, _ = run.calls[0]
+        assert "--only-verified" not in command
+
+    def test_maps_a_finding_to_the_file_it_was_found_in(self, run):
+        run.stdout = fs_line()
+
+        assert TruffleHogClient().scan_directory(WORKDIR) == [
+            {
+                "file": f"{WORKDIR}/0001.js",
+                "line": 3,
+                "type": "AWS",
+                "description": "AWS access key",
+                "value": "AKIAEXAMPLEEXAMPLE00",
+            }
+        ]
+
+    def test_no_output_means_no_findings(self, run):
+        assert TruffleHogClient().scan_directory(WORKDIR) == []
+
+    def test_blank_and_stray_lines_do_not_discard_real_findings(self, run):
+        run.stdout = "\n".join(
+            ["", "not json at all", "[1, 2]", '"text"', fs_line(), "   ", fs_line(Raw="second")]
+        )
+
+        findings = TruffleHogClient().scan_directory(WORKDIR)
+
+        assert [f["value"] for f in findings] == ["AKIAEXAMPLEEXAMPLE00", "second"]
+
+    def test_line_without_file_metadata_gives_empty_location(self, run):
+        run.stdout = fs_line(SourceMetadata={})
+
+        finding = TruffleHogClient().scan_directory(WORKDIR)[0]
+
+        assert finding["file"] is None
+        assert finding["line"] is None
+        assert finding["type"] == "AWS"
+
+    def test_timeout_is_an_error_not_an_empty_result(self, run):
+        run.error = subprocess.TimeoutExpired(cmd="trufflehog", timeout=600)
+
+        with pytest.raises(TruffleHogError, match="timed out"):
+            TruffleHogClient().scan_directory(WORKDIR)
+
+    def test_non_zero_exit_is_an_error_not_an_empty_result(self, run):
+        run.returncode = 1
+        run.stdout = fs_line()
+        run.stderr = "boom"
+
+        with pytest.raises(TruffleHogError, match="code 1"):
+            TruffleHogClient().scan_directory(WORKDIR)

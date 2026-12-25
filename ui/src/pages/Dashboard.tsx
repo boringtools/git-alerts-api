@@ -53,6 +53,8 @@ export const Dashboard: React.FC = () => {
       search_issues: 'Search Issues',
       search_repos: 'Search Repositories',
       search_users: 'Search Users',
+      js_bundles: 'JavaScript Bundles',
+      js_domain: 'JavaScript Domain',
     };
     return typeMap[type] || type;
   };

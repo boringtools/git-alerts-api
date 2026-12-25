@@ -15,6 +15,8 @@ def test_scan_types_are_stable():
         "search_issues",
         "search_repos",
         "search_users",
+        "js_bundles",
+        "js_domain",
     }
 
 

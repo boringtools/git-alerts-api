@@ -1206,6 +1206,8 @@ components:
       - search_issues
       - search_repos
       - search_users
+      - js_bundles
+      - js_domain
       type: string
       description: |-
         * `org_repos` - Organization Repositories
@@ -1215,6 +1217,8 @@ components:
         * `search_issues` - Search Issues
         * `search_repos` - Search Repositories
         * `search_users` - Search Users
+        * `js_bundles` - JavaScript Bundles
+        * `js_domain` - JavaScript Domain
     UserIntegration:
       type: object
       description: Serializer for creating and updating an integration token

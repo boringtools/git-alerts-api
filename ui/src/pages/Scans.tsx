@@ -141,6 +141,8 @@ export const Scans: React.FC = () => {
       search_issues: 'Search Issues',
       search_repos: 'Search Repositories',
       search_users: 'Search Users',
+      js_bundles: 'JavaScript Bundles',
+      js_domain: 'JavaScript Domain',
     };
     return typeMap[type] || type;
   };
@@ -241,6 +243,8 @@ export const Scans: React.FC = () => {
                 <option value="search_issues">Search Issues</option>
                 <option value="search_repos">Search Repositories</option>
                 <option value="search_users">Search Users</option>
+                <option value="js_bundles">JavaScript Bundles</option>
+                <option value="js_domain">JavaScript Domain</option>
               </select>
             </div>
 

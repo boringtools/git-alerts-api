@@ -188,6 +188,8 @@ class TestCreateScan:
             "search_issues",
             "search_repos",
             "search_users",
+            "js_bundles",
+            "js_domain",
         ],
     )
     def test_accepts_every_scan_type_the_api_supports(self, api, scan_type):

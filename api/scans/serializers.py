@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from .models import Scan
 from integrations.models import UserIntegration
+from core.clients.safe_http import normalize_hostname
 
 class ScanSerializer(serializers.ModelSerializer):
     """Serializer for scan model with user validation"""
@@ -23,12 +24,28 @@ class ScanSerializer(serializers.ModelSerializer):
         type = attrs.get("type")
         value = attrs.get("value")
 
+        # A website scan does not use GitHub. Its value must be a bare public
+        # hostname, because the worker is going to send requests to it.
+        is_js_scan = type in (Scan.ScanTypes.JS_BUNDLES, Scan.ScanTypes.JS_DOMAIN)
+
+        if is_js_scan:
+            try:
+                value = normalize_hostname(value)
+            except ValueError:
+                raise serializers.ValidationError(
+                    "For a JavaScript scan the value must be a hostname "
+                    "such as app.example.com, without a scheme, port or path."
+                )
+            attrs["value"] = value
+
         github_integration = UserIntegration.objects.filter(
             user=user,
             provider=UserIntegration.Provider.GITHUB
         ).first()
 
-        if not github_integration or github_integration.status != UserIntegration.Status.CONNECTED:
+        if not is_js_scan and (
+            not github_integration or github_integration.status != UserIntegration.Status.CONNECTED
+        ):
             raise serializers.ValidationError(
                 "GitHub integration is not connected. Please connect via /integrations/ first"
             )

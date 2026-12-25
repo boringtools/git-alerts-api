@@ -169,8 +169,10 @@ class TestCreate:
     def test_every_scan_type_is_accepted(
         self, auth_client, connected_github_integration, queue, scan_type
     ):
+        # A website scan takes a hostname, every GitHub scan takes free text.
+        value = "acme.example.com" if scan_type.startswith("js_") else "acme"
         response = auth_client.post(
-            "/scans/", {"type": scan_type, "value": "acme"}, format="json"
+            "/scans/", {"type": scan_type, "value": value}, format="json"
         )
 
         assert response.status_code == 201

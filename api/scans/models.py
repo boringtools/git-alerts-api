@@ -12,6 +12,8 @@ class Scan(models.Model):
         SEARCH_ISSUES = "search_issues", "Search Issues"
         SEARCH_REPOS = "search_repos", "Search Repositories"
         SEARCH_USERS = "search_users", "Search Users"
+        JS_BUNDLES = "js_bundles", "JavaScript Bundles"
+        JS_DOMAIN = "js_domain", "JavaScript Domain"
 
     class ScanStatus(models.TextChoices):
         QUEUED = "queued", "Queued"

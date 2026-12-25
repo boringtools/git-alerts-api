@@ -46,6 +46,18 @@ const SCAN_TYPES: { value: ScanType; label: string; description: string }[] = [
     label: 'Search Users',
     description: 'Scan repositories from GitHub user search results',
   },
+  {
+    value: 'js_bundles',
+    label: 'JavaScript Bundles',
+    description:
+      'Scan the page, scripts and source maps a website serves. No GitHub integration needed.',
+  },
+  {
+    value: 'js_domain',
+    label: 'JavaScript Domain',
+    description:
+      'Find the sub-domains of a domain, then scan the JavaScript each one serves. Needs subfinder installed on the server.',
+  },
 ];
 
 export const NewScan: React.FC = () => {
@@ -74,7 +86,7 @@ export const NewScan: React.FC = () => {
       <div>
         <h1 className="text-3xl font-bold text-foreground">Create New Scan</h1>
         <p className="text-muted-foreground mt-2">
-          Configure a new security scan for GitHub repositories
+          Configure a new security scan for GitHub repositories or a website
         </p>
       </div>
 
@@ -107,7 +119,7 @@ export const NewScan: React.FC = () => {
           {/* Query Input */}
           <div>
             <label className="block text-sm font-medium text-foreground mb-2">
-              Query
+              {scanType === 'js_bundles' ? 'Hostname' : scanType === 'js_domain' ? 'Domain' : 'Query'}
             </label>
             <input
               type="text"
@@ -186,6 +198,10 @@ function getQueryPlaceholder(scanType: ScanType): string {
       return 'e.g., security scanner';
     case 'search_users':
       return 'e.g., john-doe';
+    case 'js_bundles':
+      return 'e.g., app.example.com';
+    case 'js_domain':
+      return 'e.g., example.com';
     default:
       return '';
   }
@@ -207,6 +223,10 @@ function getQueryHelp(scanType: ScanType): string {
       return 'Enter repository search query (searches GitHub repositories)';
     case 'search_users':
       return 'Enter user search query (searches GitHub users)';
+    case 'js_bundles':
+      return 'Enter a hostname only, without https://, a port or a path. Scripts on its subdomains are included; other domains are not fetched.';
+    case 'js_domain':
+      return 'Enter a domain only, without https://, a port or a path. Sub-domains are found from public sources, then each one is scanned.';
     default:
       return '';
   }
