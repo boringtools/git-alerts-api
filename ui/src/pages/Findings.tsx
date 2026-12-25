@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { findingsApi } from '@/services/api';
 import { Pagination } from '@/components/Pagination';
 import { pageFromParams, withPage } from '@/lib/pagination';
+import { findingSource, locationUrl, sourceUrl } from '@/lib/finding-source';
 import type { Finding } from '@/types';
+
+const SOURCE_BADGE = 'px-2 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary';
 
 export const Findings: React.FC = () => {
   const queryClient = useQueryClient();
@@ -66,6 +69,7 @@ export const Findings: React.FC = () => {
     mutationFn: findingsApi.delete,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['findings'] });
+      queryClient.invalidateQueries({ queryKey: ['finding-sources'] });
       setSelectedFinding(null);
       stepBackIfPageEmptied(1);
     },
@@ -77,6 +81,7 @@ export const Findings: React.FC = () => {
     },
     onSuccess: (_, ids) => {
       queryClient.invalidateQueries({ queryKey: ['findings'] });
+      queryClient.invalidateQueries({ queryKey: ['finding-sources'] });
       setSelectedFindings(new Set());
       stepBackIfPageEmptied(ids.length);
     },
@@ -86,6 +91,7 @@ export const Findings: React.FC = () => {
     mutationFn: ({ id, data }: { id: number; data: Partial<Finding> }) => findingsApi.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['findings'] });
+      queryClient.invalidateQueries({ queryKey: ['finding-sources'] });
     },
   });
 
@@ -188,12 +194,21 @@ export const Findings: React.FC = () => {
     .filter(([, value]) => value !== undefined)
     .map(([key, value]) => `${key}: ${value}`);
 
+  const selectedSource = selectedFinding ? findingSource(selectedFinding) : null;
+  const selectedSourceUrl = selectedFinding ? sourceUrl(selectedFinding.repository) : null;
+  const selectedLocationUrl = selectedFinding ? locationUrl(selectedFinding.file) : null;
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-foreground">Findings</h1>
+          <h1 className="text-3xl font-bold text-foreground">
+            {filters.repository ? 'Findings of a Source' : 'All Findings'}
+          </h1>
+          {filters.repository && (
+            <p className="text-sm text-muted-foreground mt-1 break-all">{filters.repository}</p>
+          )}
           {selectedFindings.size > 0 && (
             <p className="text-sm text-muted-foreground mt-1">
               {selectedFindings.size} finding{selectedFindings.size > 1 ? 's' : ''} selected
@@ -201,6 +216,12 @@ export const Findings: React.FC = () => {
           )}
         </div>
         <div className="flex gap-3">
+          <Link
+            to="/findings"
+            className="px-4 py-2 border border-border rounded-lg font-medium hover:bg-accent transition-colors"
+          >
+            By Source
+          </Link>
           {selectedFindings.size > 0 && (
             <button
               onClick={handleBulkDelete}
@@ -322,14 +343,15 @@ export const Findings: React.FC = () => {
 
             {/* Repository Filter */}
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">
-                Repository
+              <label htmlFor="finding-source" className="block text-sm font-medium text-foreground mb-2">
+                Source
               </label>
               <input
+                id="finding-source"
                 type="text"
                 value={filterForm.repository}
                 onChange={(e) => setFilterForm({ ...filterForm, repository: e.target.value })}
-                placeholder="e.g., owner/repo"
+                placeholder="Exact repository, site, workspace or host URL"
                 className="w-full px-3 py-2 bg-background border border-input rounded-md text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
@@ -420,10 +442,24 @@ export const Findings: React.FC = () => {
         </div>
       ) : findings.length === 0 ? (
         <div className="bg-card border border-border rounded-lg p-8 text-center">
-          <p className="text-muted-foreground">No findings yet</p>
-          <p className="text-sm text-muted-foreground mt-2">
-            Run a scan to discover security findings
-          </p>
+          {activeFilters.length > 0 ? (
+            <>
+              <p className="text-muted-foreground">No findings match these filters</p>
+              <button
+                onClick={handleClearFilters}
+                className="text-sm text-primary hover:underline mt-2"
+              >
+                Clear filters
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="text-muted-foreground">No findings yet</p>
+              <p className="text-sm text-muted-foreground mt-2">
+                Run a scan to discover security findings
+              </p>
+            </>
+          )}
         </div>
       ) : (
         <div className="space-y-4">
@@ -445,10 +481,10 @@ export const Findings: React.FC = () => {
                       Type
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                      Repository
+                      Source
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                      Email
+                      Where
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                       Status
@@ -462,7 +498,10 @@ export const Findings: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {findings.map((finding) => (
+                  {findings.map((finding) => {
+                    const source = findingSource(finding);
+                    const href = sourceUrl(finding.repository);
+                    return (
                     <tr key={finding.id} className="hover:bg-muted/50">
                       <td className="px-6 py-4 whitespace-nowrap">
                         <input
@@ -488,21 +527,35 @@ export const Findings: React.FC = () => {
                         )}
                       </td>
                       <td className="px-6 py-4 max-w-xs">
-                        <div className="text-sm text-foreground truncate">
-                          <a
-                            href={finding.repository.startsWith('http') ? finding.repository : `https://github.com/${finding.repository}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-primary hover:underline"
-                          >
-                            {finding.repository}
-                          </a>
+                        <span className={SOURCE_BADGE} title={source.noun}>
+                          {source.name}
+                        </span>
+                        <div className="text-sm text-foreground truncate mt-1" title={finding.repository}>
+                          {href ? (
+                            <a
+                              href={href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-primary hover:underline"
+                            >
+                              {finding.repository}
+                            </a>
+                          ) : (
+                            finding.repository
+                          )}
                         </div>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className="text-sm text-foreground">
-                          {finding.email || 'N/A'}
-                        </span>
+                      <td className="px-6 py-4 max-w-xs">
+                        {/* A commit finding is placed by its committer, the others by the address it was found at. */}
+                        <div className="text-xs text-muted-foreground">
+                          {source.hasCommit ? 'Committer' : source.locationLabel}
+                        </div>
+                        <div
+                          className="text-sm text-foreground truncate"
+                          title={source.hasCommit ? finding.email : finding.file}
+                        >
+                          {(source.hasCommit ? finding.email : finding.file) || 'Not recorded'}
+                        </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <span
@@ -528,7 +581,8 @@ export const Findings: React.FC = () => {
                         </button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -537,7 +591,7 @@ export const Findings: React.FC = () => {
           <Pagination page={page} count={totalFindings} onPageChange={handlePageChange} />
 
           {/* Details Modal */}
-          {selectedFinding && (
+          {selectedFinding && selectedSource && (
             <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
               <div className="bg-card border border-border rounded-lg max-w-3xl w-full max-h-[80vh] overflow-y-auto">
                 <div className="p-6 space-y-4">
@@ -557,7 +611,18 @@ export const Findings: React.FC = () => {
                     <div className="grid grid-cols-2 gap-4">
                       <div>
                         <h3 className="text-sm font-medium text-muted-foreground">Type</h3>
-                        <p className="text-foreground">{selectedFinding.type}</p>
+                        <p className="text-foreground">
+                          {selectedFinding.type}
+                          {selectedFinding.severity && (
+                            <span
+                              className={`ml-2 px-2 py-0.5 rounded-full text-xs font-medium ${getSeverityBadge(
+                                selectedFinding.severity
+                              )}`}
+                            >
+                              {selectedFinding.severity.toUpperCase()}
+                            </span>
+                          )}
+                        </p>
                       </div>
 
                       <div>
@@ -580,25 +645,47 @@ export const Findings: React.FC = () => {
                     )}
 
                     <div>
-                      <h3 className="text-sm font-medium text-muted-foreground">Repository</h3>
-                      <a
-                        href={selectedFinding.repository.startsWith('http') ? selectedFinding.repository : `https://github.com/${selectedFinding.repository}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-primary hover:underline"
-                      >
-                        {selectedFinding.repository}
-                      </a>
+                      <h3 className="text-sm font-medium text-muted-foreground">
+                        {selectedSource.noun}
+                        <span className={`ml-2 ${SOURCE_BADGE}`}>{selectedSource.name}</span>
+                      </h3>
+                      {selectedSourceUrl ? (
+                        <a
+                          href={selectedSourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-primary hover:underline break-all"
+                        >
+                          {selectedFinding.repository}
+                        </a>
+                      ) : (
+                        <p className="text-foreground break-all">{selectedFinding.repository}</p>
+                      )}
                     </div>
 
                     <div>
-                      <h3 className="text-sm font-medium text-muted-foreground">File</h3>
+                      <h3 className="text-sm font-medium text-muted-foreground">
+                        {selectedSource.locationLabel}
+                      </h3>
                       <p className="text-foreground font-mono text-sm break-all">
-                        {selectedFinding.file}
+                        {selectedLocationUrl ? (
+                          <a
+                            href={selectedLocationUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-primary hover:underline"
+                          >
+                            {selectedFinding.file}
+                          </a>
+                        ) : (
+                          selectedFinding.file
+                        )}
                         {selectedFinding.line && ` : Line ${selectedFinding.line}`}
                       </p>
                     </div>
 
+                    {/* Only a commit finding has a committer and a commit. */}
+                    {selectedSource.hasCommit && (
                     <div className="grid grid-cols-2 gap-4">
                       <div>
                         <h3 className="text-sm font-medium text-muted-foreground">Email</h3>
@@ -623,19 +710,22 @@ export const Findings: React.FC = () => {
                         )}
                       </div>
                     </div>
+                    )}
 
                     <div>
                       <h3 className="text-sm font-medium text-muted-foreground mb-2">
-                        Secret Value
+                        {selectedFinding.kind === 'exposure' ? 'Matched Value' : 'Secret Value'}
                       </h3>
                       <div className="bg-muted p-3 rounded">
                         <code className="text-xs text-destructive break-all">
                           {selectedFinding.value}
                         </code>
                       </div>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        ⚠️ This is sensitive information. Handle with care.
-                      </p>
+                      {selectedFinding.kind !== 'exposure' && (
+                        <p className="text-xs text-muted-foreground mt-1">
+                          ⚠️ This is sensitive information. Handle with care.
+                        </p>
+                      )}
                     </div>
 
                     <div className="text-xs text-muted-foreground">

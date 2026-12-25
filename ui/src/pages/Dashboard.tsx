@@ -1,7 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { scansApi, findingsApi } from '@/services/api';
+import { assetsApi, scansApi, findingsApi } from '@/services/api';
+import { findingSource } from '@/lib/finding-source';
 import { scanTypeLabel } from '@/lib/scan-types';
 
 const RECENT_ITEMS = 5;
@@ -29,9 +30,40 @@ export const Dashboard: React.FC = () => {
     queryFn: () => scansApi.list({ status: 'in_progress', page_size: 1 }),
   });
 
+  // Counts only: one row is asked for and the API's `count` is read.
+  const { data: failedScanPage } = useQuery({
+    queryKey: ['scans', 'dashboard', 'count', 'failed'],
+    queryFn: () => scansApi.list({ status: 'failed', page_size: 1 }),
+  });
+
+  const { data: unvalidatedPage } = useQuery({
+    queryKey: ['findings', 'dashboard', 'count', 'unvalidated'],
+    queryFn: () => findingsApi.list({ validated: false, page_size: 1 }),
+  });
+
+  const { data: exposuresPage } = useQuery({
+    queryKey: ['findings', 'dashboard', 'count', 'exposure'],
+    queryFn: () => findingsApi.list({ kind: 'exposure', page_size: 1 }),
+  });
+
+  const { data: liveHostsPage } = useQuery({
+    queryKey: ['assets', 'dashboard', 'count', 'live'],
+    queryFn: () => assetsApi.list({ state: 'live', page_size: 1 }),
+  });
+
+  const { data: domainsPage } = useQuery({
+    queryKey: ['assets', 'dashboard', 'count', 'domains'],
+    queryFn: () => assetsApi.listDomains(),
+  });
+
   const totalScans = scansPage?.count ?? 0;
   const totalFindings = findingsPage?.count ?? 0;
   const activeScans = (queuedScans?.count ?? 0) + (runningScans?.count ?? 0);
+  const failedScans = failedScanPage?.count ?? 0;
+  const unvalidatedFindings = unvalidatedPage?.count ?? 0;
+  const exposures = exposuresPage?.count ?? 0;
+  const liveHosts = liveHostsPage?.count ?? 0;
+  const domains = domainsPage?.count ?? 0;
   const recentScans = scansPage?.results ?? [];
   const recentFindings = findingsPage?.results ?? [];
 
@@ -58,33 +90,63 @@ export const Dashboard: React.FC = () => {
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         <div className="p-6 bg-card border border-border rounded-lg">
-          <h3 className="text-sm font-medium text-muted-foreground">Total Scans</h3>
-          <p className="text-3xl font-bold text-foreground mt-2">
+          <h3 className="text-sm font-medium text-muted-foreground">Scans</h3>
+          <p className="text-3xl font-bold text-foreground mt-2" data-testid="stat-scans">
             {scansLoading ? '...' : totalScans}
           </p>
-          <Link to="/scans" className="text-xs text-primary hover:underline mt-1 inline-block">
-            View all scans
+          <p className="text-xs text-muted-foreground mt-1">
+            <Link to="/scans?status=in_progress" className="hover:underline">
+              <span data-testid="stat-active-scans">{activeScans}</span> active
+            </Link>
+            {' · '}
+            <Link
+              to="/scans?status=failed"
+              className={`hover:underline ${failedScans > 0 ? 'text-red-600 dark:text-red-400' : ''}`}
+            >
+              <span data-testid="stat-failed-scans">{failedScans}</span> failed
+            </Link>
+          </p>
+        </div>
+
+        <div className="p-6 bg-card border border-border rounded-lg">
+          <h3 className="text-sm font-medium text-muted-foreground">Findings to Review</h3>
+          <p className="text-3xl font-bold text-foreground mt-2" data-testid="stat-unvalidated">
+            {findingsLoading ? '...' : unvalidatedFindings}
+          </p>
+          <p className="text-xs text-muted-foreground mt-1">
+            <Link to="/findings/list?validated=false" className="text-primary hover:underline">
+              Review
+            </Link>
+            {' · '}
+            <Link to="/findings/list" className="hover:underline">
+              <span data-testid="stat-findings">{totalFindings}</span> in total
+            </Link>
+          </p>
+        </div>
+
+        <div className="p-6 bg-card border border-border rounded-lg">
+          <h3 className="text-sm font-medium text-muted-foreground">Exposures</h3>
+          <p className="text-3xl font-bold text-foreground mt-2" data-testid="stat-exposures">
+            {exposures}
+          </p>
+          <Link
+            to="/findings/list?kind=exposure"
+            className="text-xs text-primary hover:underline mt-1 inline-block"
+          >
+            View exposures
           </Link>
         </div>
 
         <div className="p-6 bg-card border border-border rounded-lg">
-          <h3 className="text-sm font-medium text-muted-foreground">Total Findings</h3>
-          <p className="text-3xl font-bold text-foreground mt-2">
-            {findingsLoading ? '...' : totalFindings}
+          <h3 className="text-sm font-medium text-muted-foreground">Live Hosts</h3>
+          <p className="text-3xl font-bold text-foreground mt-2" data-testid="stat-live-hosts">
+            {liveHosts}
           </p>
-          <Link to="/findings" className="text-xs text-primary hover:underline mt-1 inline-block">
-            View all findings
+          <Link to="/assets" className="text-xs text-primary hover:underline mt-1 inline-block">
+            <span data-testid="stat-domains">{domains}</span> {domains === 1 ? 'domain' : 'domains'} in Assets
           </Link>
-        </div>
-
-        <div className="p-6 bg-card border border-border rounded-lg">
-          <h3 className="text-sm font-medium text-muted-foreground">Active Scans</h3>
-          <p className="text-3xl font-bold text-foreground mt-2">
-            {scansLoading ? '...' : activeScans}
-          </p>
-          <p className="text-xs text-muted-foreground mt-1">In progress or queued</p>
         </div>
       </div>
 
@@ -168,16 +230,22 @@ export const Dashboard: React.FC = () => {
         ) : (
           <div className="bg-card border border-border rounded-lg overflow-hidden">
             <div className="divide-y divide-border">
-              {recentFindings.map((finding) => (
-                <div
+              {recentFindings.map((finding) => {
+                const source = findingSource(finding);
+                return (
+                <Link
                   key={finding.id}
-                  className="p-4 hover:bg-muted/50 transition-colors"
+                  to={`/findings/list?scan=${finding.scan}`}
+                  className="block p-4 hover:bg-muted/50 transition-colors"
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex-1">
                       <div className="flex items-center gap-3">
                         <span className="text-sm font-medium text-foreground">
                           {finding.type}
+                        </span>
+                        <span className="px-2 py-1 rounded-full text-xs font-medium bg-primary/10 text-primary">
+                          {source.name}
                         </span>
                         <span
                           className={`px-2 py-1 rounded-full text-xs font-medium ${
@@ -189,19 +257,22 @@ export const Dashboard: React.FC = () => {
                           {finding.validated ? 'VALIDATED' : 'UNVALIDATED'}
                         </span>
                       </div>
-                      <p className="text-sm text-muted-foreground mt-1">
+                      <p className="text-sm text-muted-foreground mt-1 break-all">
                         {finding.repository}
                       </p>
                     </div>
-                    <div className="text-right">
-                      <p className="text-sm text-foreground">{finding.email || 'N/A'}</p>
+                    <div className="text-right pl-4">
+                      <p className="text-sm text-foreground">
+                        {source.hasCommit ? finding.email : source.noun}
+                      </p>
                       <p className="text-xs text-muted-foreground">
                         {new Date(finding.created_at).toLocaleDateString()}
                       </p>
                     </div>
                   </div>
-                </div>
-              ))}
+                </Link>
+                );
+              })}
             </div>
           </div>
         )}

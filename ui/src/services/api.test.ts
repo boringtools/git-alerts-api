@@ -177,6 +177,15 @@ describe('assetsApi', () => {
     expect(http.get).toHaveBeenCalledWith('/assets/?state=unresolved');
   });
 
+  it('findings listSources calls /findings/sources/ with the search and page', async () => {
+    const result = await findingsApi.listSources();
+    await findingsApi.listSources({ search: 'acme', page: 2 });
+
+    expect(http.get).toHaveBeenNthCalledWith(1, '/findings/sources/?');
+    expect(http.get).toHaveBeenNthCalledWith(2, '/findings/sources/?search=acme&page=2');
+    expect(result).toBe(DATA);
+  });
+
   it('listDomains calls /assets/domains/ with the search and page', async () => {
     const result = await assetsApi.listDomains();
     await assetsApi.listDomains({ search: 'exam', page: 3 });

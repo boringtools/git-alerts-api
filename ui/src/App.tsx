@@ -11,6 +11,7 @@ import { Scans } from '@/pages/Scans';
 import { NewScan } from '@/pages/NewScan';
 import { ScanDetail } from '@/pages/ScanDetail';
 import { Findings } from '@/pages/Findings';
+import { FindingSources } from '@/pages/FindingSources';
 import { Assets } from '@/pages/Assets';
 import { AssetDomains } from '@/pages/AssetDomains';
 import { Integrations } from '@/pages/Integrations';
@@ -49,7 +50,8 @@ function App() {
               <Route path="/scans" element={<Scans />} />
               <Route path="/scans/new" element={<NewScan />} />
               <Route path="/scans/:id" element={<ScanDetail />} />
-              <Route path="/findings" element={<Findings />} />
+              <Route path="/findings" element={<FindingSources />} />
+              <Route path="/findings/list" element={<Findings />} />
               <Route path="/assets" element={<AssetDomains />} />
               <Route path="/assets/hosts" element={<Assets />} />
               <Route path="/integrations" element={<Integrations />} />

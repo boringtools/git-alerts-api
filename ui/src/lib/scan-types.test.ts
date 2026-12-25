@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SCAN_TYPES, SCAN_TYPE_GROUPS, scanTypeLabel } from '@/lib/scan-types';
+import { SCAN_TYPES, SCAN_TYPE_GROUPS, scanTypeLabel, scanUnit } from '@/lib/scan-types';
 
 describe('scan types', () => {
   it('names every type as "<group>: <label>"', () => {
@@ -30,5 +30,20 @@ describe('scan types', () => {
 
   it('lists the groups once each, in the order they are offered', () => {
     expect(SCAN_TYPE_GROUPS).toEqual(['GitHub', 'GitLab', 'Postman', 'Website JavaScript', 'Assets']);
+  });
+});
+
+describe('scan units', () => {
+  it.each([
+    ['org_repos', 'Repositories', 'Scanned'],
+    ['gitlab_group', 'Projects', 'Scanned'],
+    ['postman_search', 'Workspaces', 'Scanned'],
+    ['js_bundles', 'Files', 'Scanned'],
+    ['js_domain', 'Hosts', 'Scanned'],
+    ['domain_hosts', 'Hosts', 'Live'],
+    ['domain_exposures', 'Hosts', 'Scanned'],
+    ['made_up', 'Repositories', 'Scanned'],
+  ])('names what a %s scan counts', (type, plural, doneLabel) => {
+    expect(scanUnit(type)).toEqual({ plural, doneLabel });
   });
 });

@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { scansApi } from '@/services/api';
 import { Pagination } from '@/components/Pagination';
 import { pageFromParams, withPage } from '@/lib/pagination';
-import { SCAN_TYPES, SCAN_TYPE_GROUPS, scanTypeLabel } from '@/lib/scan-types';
+import { SCAN_TYPES, SCAN_TYPE_GROUPS, scanTypeLabel, scanUnit } from '@/lib/scan-types';
 
 export const Scans: React.FC = () => {
   const queryClient = useQueryClient();
@@ -237,7 +237,7 @@ export const Scans: React.FC = () => {
             {/* Value Filter */}
             <div>
               <label className="block text-sm font-medium text-foreground mb-2">
-                Query Value
+                Target
               </label>
               <input
                 type="text"
@@ -352,13 +352,13 @@ export const Scans: React.FC = () => {
                     Type
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                    Query
+                    Target
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                     Status
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                    Repositories
+                    Coverage
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                     Findings
@@ -384,15 +384,16 @@ export const Scans: React.FC = () => {
                       />
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
+                      <span className="text-sm text-foreground">{scanTypeLabel(scan.type)}</span>
+                    </td>
+                    <td className="px-6 py-4 max-w-sm">
                       <Link
                         to={`/scans/${scan.id}`}
-                        className="text-sm font-medium text-primary hover:underline"
+                        className="block truncate text-sm font-medium text-primary hover:underline"
+                        title={`${scan.value} (scan details)`}
                       >
-                        {scanTypeLabel(scan.type)}
+                        {scan.value}
                       </Link>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className="text-sm text-foreground">{scan.value}</span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span
@@ -405,9 +406,11 @@ export const Scans: React.FC = () => {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="text-sm text-foreground">
-                        <div>Total: {scan.total_repositories}</div>
+                        <div>
+                          {scan.total_repositories} {scanUnit(scan.type).plural.toLowerCase()}
+                        </div>
                         <div className="text-xs text-muted-foreground">
-                          Scanned: {scan.scanned_repositories}
+                          {scanUnit(scan.type).doneLabel}: {scan.scanned_repositories}
                         </div>
                       </div>
                     </td>
@@ -425,7 +428,14 @@ export const Scans: React.FC = () => {
                         {new Date(scan.created_at).toLocaleTimeString()}
                       </div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm space-x-4">
+                      <Link
+                        to={`/scans/${scan.id}`}
+                        className="text-primary hover:text-primary/80 font-medium"
+                        aria-label={`Details of scan ${scan.id}`}
+                      >
+                        Details
+                      </Link>
                       {scan.type === 'domain_hosts' ? (
                         <Link
                           to={`/assets/hosts?scan=${scan.id}`}
@@ -435,7 +445,7 @@ export const Scans: React.FC = () => {
                         </Link>
                       ) : (
                         <Link
-                          to={`/findings?scan=${scan.id}`}
+                          to={`/findings/list?scan=${scan.id}`}
                           className="text-primary hover:text-primary/80 font-medium"
                         >
                           View Findings

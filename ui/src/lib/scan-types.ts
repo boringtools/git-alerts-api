@@ -135,3 +135,29 @@ export const scanTypeLabel = (value: string): string => {
   const info = SCAN_TYPES.find((type) => type.value === value);
   return info ? `${info.group}: ${info.label}` : value;
 };
+
+/**
+ * What a scan counts. The API calls these counters "repositories" for every
+ * scan type; a website scan counts files and a domain scan counts hosts.
+ */
+export interface ScanUnit {
+  /** Capitalised plural, such as "Repositories". */
+  plural: string;
+  /** Label of the counted-as-done number: "Scanned", or "Live" for host discovery. */
+  doneLabel: string;
+}
+
+const UNIT_BY_GROUP: Record<string, string> = {
+  GitHub: 'Repositories',
+  GitLab: 'Projects',
+  Postman: 'Workspaces',
+  Assets: 'Hosts',
+};
+
+export const scanUnit = (value: string): ScanUnit => {
+  if (value === 'js_bundles') return { plural: 'Files', doneLabel: 'Scanned' };
+  if (value === 'js_domain') return { plural: 'Hosts', doneLabel: 'Scanned' };
+  if (value === 'domain_hosts') return { plural: 'Hosts', doneLabel: 'Live' };
+  const group = SCAN_TYPES.find((type) => type.value === value)?.group;
+  return { plural: (group && UNIT_BY_GROUP[group]) || 'Repositories', doneLabel: 'Scanned' };
+};

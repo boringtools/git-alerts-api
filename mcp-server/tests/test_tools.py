@@ -21,6 +21,7 @@ SCAN = {"id": 7, "type": "org_repos", "value": "acme", "status": "queued"}
 FINDING = {"id": 3, "type": "AWS", "validated": False}
 ASSET = {"id": 5, "host": "app.example.com", "state": "live"}
 ASSET_DOMAIN = {"domain": "example.com", "total": 3, "live": 1}
+FINDING_SOURCE = {"repository": "https://github.com/acme/app", "total": 2, "unvalidated": 1}
 
 
 def api_page(results, count=None, has_next=False):
@@ -84,6 +85,11 @@ TOOL_CONTRACT = [
         finding_tools.list_all_findings, {}, api_page([FINDING]),
         {"method": "GET", "path": "/findings/", "params": {"page": 1}},
         {"findings": [FINDING], "count": 1, "page": 1, "next_page": None},
+    ),
+    (
+        finding_tools.list_finding_sources, {"search": "acme"}, api_page([FINDING_SOURCE]),
+        {"method": "GET", "path": "/findings/sources/", "params": {"page": 1, "search": "acme"}},
+        {"sources": [FINDING_SOURCE], "count": 1, "page": 1, "next_page": None},
     ),
     (
         asset_tools.list_assets, {}, api_page([ASSET]),

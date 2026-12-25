@@ -691,6 +691,48 @@ paths:
       responses:
         '204':
           description: No response body
+  /findings/sources/:
+    get:
+      operationId: findings_sources_list
+      description: API view for listing where the user's findings were found, with
+        counts
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - findings
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedFindingSourceList'
+          description: ''
   /integrations/:
     get:
       operationId: integrations_list
@@ -1100,6 +1142,9 @@ components:
         id:
           type: integer
           readOnly: true
+        scan_type:
+          type: string
+          readOnly: true
         kind:
           allOf:
           - $ref: '#/components/schemas/KindEnum'
@@ -1162,10 +1207,42 @@ components:
       - line
       - repository
       - scan
+      - scan_type
       - severity
       - type
       - updated_at
       - value
+    FindingSource:
+      type: object
+      description: |-
+        One place findings were found in, with the number of its findings
+
+        `repository` is a repository, a GitLab project, a website, a Postman
+        workspace or a host, depending on the scan that found them.
+      properties:
+        repository:
+          type: string
+        scan_type:
+          type: string
+        total:
+          type: integer
+        unvalidated:
+          type: integer
+        secrets:
+          type: integer
+        exposures:
+          type: integer
+        last_found:
+          type: string
+          format: date-time
+      required:
+      - exposures
+      - last_found
+      - repository
+      - scan_type
+      - secrets
+      - total
+      - unvalidated
     IgnoreFindingDomain:
       type: object
       description: Serializer for ignore finding domain model
@@ -1279,6 +1356,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Finding'
+    PaginatedFindingSourceList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/FindingSource'
     PaginatedScanList:
       type: object
       required:
@@ -1308,6 +1408,9 @@ components:
       properties:
         id:
           type: integer
+          readOnly: true
+        scan_type:
+          type: string
           readOnly: true
         kind:
           allOf:
