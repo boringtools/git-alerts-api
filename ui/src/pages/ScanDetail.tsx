@@ -2,6 +2,7 @@ import React from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { scansApi } from '@/services/api';
+import { scanTypeLabel } from '@/lib/scan-types';
 
 export const ScanDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -42,24 +43,6 @@ export const ScanDetail: React.FC = () => {
       failed: 'bg-red-500/10 text-red-600 dark:text-red-400',
     };
     return styles[status as keyof typeof styles] || 'bg-muted text-muted-foreground';
-  };
-
-  const formatScanType = (type: string) => {
-    const typeMap: Record<string, string> = {
-      org_repos: 'Organization Repositories',
-      org_users: 'Organization Users',
-      search_code: 'Search Code',
-      search_commits: 'Search Commits',
-      search_issues: 'Search Issues',
-      search_repos: 'Search Repositories',
-      search_users: 'Search Users',
-      js_bundles: 'JavaScript Bundles',
-      js_domain: 'JavaScript Domain',
-      gitlab_group: 'GitLab Group',
-      gitlab_instance: 'GitLab Instance',
-      gitlab_search_projects: 'GitLab Search Projects',
-    };
-    return typeMap[type] || type;
   };
 
   if (isLoading) {
@@ -104,12 +87,21 @@ export const ScanDetail: React.FC = () => {
           <p className="text-sm text-muted-foreground mt-1">Scan #{scan.id}</p>
         </div>
         <div className="flex gap-2">
-          <Link
-            to={`/findings?scan=${scan.id}`}
-            className="px-4 py-2 bg-primary text-primary-foreground rounded-lg font-medium hover:opacity-90 transition-opacity"
-          >
-            View Findings
-          </Link>
+          {scan.type === 'domain_hosts' ? (
+            <Link
+              to={`/assets/hosts?scan=${scan.id}`}
+              className="px-4 py-2 bg-primary text-primary-foreground rounded-lg font-medium hover:opacity-90 transition-opacity"
+            >
+              View Hosts
+            </Link>
+          ) : (
+            <Link
+              to={`/findings?scan=${scan.id}`}
+              className="px-4 py-2 bg-primary text-primary-foreground rounded-lg font-medium hover:opacity-90 transition-opacity"
+            >
+              View Findings
+            </Link>
+          )}
           <button
             onClick={handleDeleteScan}
             disabled={deleteScanMutation.isPending}
@@ -127,7 +119,7 @@ export const ScanDetail: React.FC = () => {
           <div className="grid grid-cols-2 gap-6">
             <div>
               <h3 className="text-sm font-medium text-muted-foreground mb-2">Scan Type</h3>
-              <p className="text-foreground text-lg">{formatScanType(scan.type)}</p>
+              <p className="text-foreground text-lg">{scanTypeLabel(scan.type)}</p>
             </div>
             <div>
               <h3 className="text-sm font-medium text-muted-foreground mb-2">Status</h3>

@@ -9,6 +9,7 @@ from core.clients.gitlab_client import (
     parse_project_search,
 )
 from core.clients.safe_http import normalize_hostname
+from assets.models import Asset
 
 class ScanSerializer(serializers.ModelSerializer):
     """Serializer for scan model with user validation"""
@@ -42,6 +43,40 @@ class ScanSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     "For a JavaScript scan the value must be a hostname "
                     "such as app.example.com, without a scheme, port or path."
+                )
+            attrs["value"] = value
+
+        # A domain hosts scan does not use GitHub either. The worker looks the
+        # domain up and sends requests to its hosts, so it must be a hostname.
+        is_domain_hosts_scan = type == Scan.ScanTypes.DOMAIN_HOSTS
+
+        if is_domain_hosts_scan:
+            try:
+                value = normalize_hostname(value)
+            except ValueError:
+                raise serializers.ValidationError(
+                    "For a domain hosts scan the value must be a domain "
+                    "such as example.com, without a scheme, port or path."
+                )
+            attrs["value"] = value
+
+        # An exposure scan runs nuclei over the hosts already saved for the
+        # domain, so the domain must be in the user's asset inventory.
+        is_exposure_scan = type == Scan.ScanTypes.DOMAIN_EXPOSURES
+
+        if is_exposure_scan:
+            try:
+                value = normalize_hostname(value)
+            except ValueError:
+                raise serializers.ValidationError(
+                    "For an exposure scan the value must be a domain "
+                    "such as example.com, without a scheme, port or path."
+                )
+            domain = value[4:] if value.startswith("www.") else value
+            if not Asset.objects.filter(user=user, domain=domain).exists():
+                raise serializers.ValidationError(
+                    f"No assets for {domain} yet. Run an Assets: Host Discovery "
+                    "scan of this domain first."
                 )
             attrs["value"] = value
 
@@ -92,7 +127,11 @@ class ScanSerializer(serializers.ModelSerializer):
             provider=UserIntegration.Provider.GITHUB
         ).first()
 
-        if not is_js_scan and not is_gitlab_scan and (
+        needs_github = not (
+            is_js_scan or is_gitlab_scan or is_domain_hosts_scan or is_exposure_scan
+        )
+
+        if needs_github and (
             not github_integration or github_integration.status != UserIntegration.Status.CONNECTED
         ):
             raise serializers.ValidationError(

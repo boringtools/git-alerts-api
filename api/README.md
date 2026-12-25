@@ -156,6 +156,8 @@ curl http://localhost:8000/scans/1/ \
 | `gitlab_group` | Public projects of a GitLab group and its subgroups | `my-group/subgroup` |
 | `gitlab_instance` | Every public project of a self-hosted GitLab | `gitlab.example.com` |
 | `gitlab_search_projects` | Public gitlab.com projects matching a term | `deploy-scripts` or `topic:ansible` |
+| `domain_hosts` | A domain's sub-domains, each probed and saved as an asset | `example.com` |
+| `domain_exposures` | nuclei over the saved hosts of a domain | `example.com` |
 
 `js_bundles` needs no GitHub integration. The value is a bare public hostname (no scheme, port or path).
 The scanner fetches `https://<hostname>/`, then the scripts that page names on the same host or its
@@ -172,6 +174,43 @@ first-party, so a sub-domain may redirect to a sibling. A secret seen on several
 Counters: total = hosts found, scanned = hosts with a page that was scanned, ignored = hosts with no
 public address, no website, the same page as an earlier host, or over the limit. The scan fails if
 subfinder is not installed.
+
+`domain_hosts` builds the asset inventory. It lists the domain's sub-domains with subfinder, sends one
+`GET https://<host>/` to each, and saves every host as an asset (`GET /assets/`, filters `domain`,
+`state`, `http_status`, `scan`, and `search`; `GET /assets/domains/` gives one row per domain with the
+number of hosts in each state, and `DELETE /assets/domains/<domain>/` removes a domain's assets and keeps
+its scans). It scans no secrets and creates no findings. An asset's
+`state` is `live` (answered, with any status code), `unreachable` (resolves to a public address but
+HTTPS failed; `error` says why), `unresolved` (no address), `internal` (resolves to a non-public address
+and is not contacted) or `unprobed` (over the limit of 3,000 probes per scan). A redirect is recorded in
+`redirect_to` and not followed, so no request goes to another host. The same rules as `js_bundles` apply
+to each request: HTTPS on port 443, public IPv4 only, certificate verified, so a host with an expired or
+mismatched certificate is `unreachable`. A host is stored once per user and updated by later scans
+(`first_seen`, `last_seen`); deleting a scan keeps its assets. `cname` holds the names the host is an
+alias for, in order, joined by `, `. It is read for every host, also one that no longer resolves, which
+is what a sub-domain takeover check starts from. `title`, `server`, `redirect_to` and `cname` are text
+from the host's own response or DNS and are untrusted. Counters: total = hosts found, scanned = live
+hosts, ignored = hosts that did not answer or were not probed. Only scan domains you own or are allowed
+to test.
+
+`domain_exposures` runs [nuclei](https://github.com/projectdiscovery/nuclei) (`brew install nuclei`, then
+`nuclei -update-templates`) over the hosts already saved for the domain, so a `domain_hosts` scan has to
+run first; the scan is refused with a 400 when the user has no assets for the domain. It is an active
+scan: nuclei sends many requests to every live host. Before nuclei, a DNS-only check of our own saves a
+`dangling-cname` finding for every unresolved host that is an alias for a name with no address: `medium`
+when the target name does not exist, `low` when it exists without an address (a removed CloudFront
+distribution, which nuclei does not report). Then two nuclei passes are made. Live hosts get the
+`http/takeovers`, `http/exposures` and `http/misconfiguration` templates at severity low and above. Hosts
+with a CNAME, also ones that no longer resolve, get three DNS takeover templates. Up to 200 hosts go into
+each pass. Templates tagged `intrusive`, `dos` or `fuzz` are excluded, out-of-band (interactsh) templates
+are off, connections to private and local addresses are blocked, and the run is capped at 150 requests a
+second and 120 minutes. A match is saved as a finding with `kind` `exposure` and the template's
+`severity`: `type` is the template id, `repository` is `https://<host>`, `file` is the matched URL, and
+`email` and `commit_hash` are empty. The same template, host and value is saved once per user, so a
+rescan adds only what is new. The ignore-types list applies to template ids. Findings from the secret
+scanners have `kind` `secret` and an empty `severity`; `GET /findings/` filters on both. Counters: total
+= the domain's hosts, scanned = hosts given to nuclei, ignored = the rest. The scan fails if nuclei is
+not installed or exits with an error. Only scan domains you own or are allowed to test.
 
 `gitlab_group` and `gitlab_instance` list public projects through the GitLab API and scan each one the
 same way as a GitHub repository (same skip window, ignore lists and findings). They need no integration.

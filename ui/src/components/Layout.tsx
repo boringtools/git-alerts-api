@@ -42,6 +42,12 @@ export const Layout: React.FC = () => {
                   Findings
                 </Link>
                 <Link
+                  to="/assets"
+                  className="text-sm font-medium text-foreground hover:text-primary transition-colors"
+                >
+                  Assets
+                </Link>
+                <Link
                   to="/integrations"
                   className="text-sm font-medium text-foreground hover:text-primary transition-colors"
                 >

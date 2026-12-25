@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { scansApi, findingsApi } from '@/services/api';
+import { scanTypeLabel } from '@/lib/scan-types';
 
 const RECENT_ITEMS = 5;
 
@@ -42,24 +43,6 @@ export const Dashboard: React.FC = () => {
       failed: 'bg-red-500/10 text-red-600 dark:text-red-400',
     };
     return styles[status as keyof typeof styles] || 'bg-muted text-muted-foreground';
-  };
-
-  const formatScanType = (type: string) => {
-    const typeMap: Record<string, string> = {
-      org_repos: 'Organization Repositories',
-      org_users: 'Organization Users',
-      search_code: 'Search Code',
-      search_commits: 'Search Commits',
-      search_issues: 'Search Issues',
-      search_repos: 'Search Repositories',
-      search_users: 'Search Users',
-      js_bundles: 'JavaScript Bundles',
-      js_domain: 'JavaScript Domain',
-      gitlab_group: 'GitLab Group',
-      gitlab_instance: 'GitLab Instance',
-      gitlab_search_projects: 'GitLab Search Projects',
-    };
-    return typeMap[type] || type;
   };
 
   return (
@@ -137,7 +120,7 @@ export const Dashboard: React.FC = () => {
                     <div className="flex-1">
                       <div className="flex items-center gap-3">
                         <span className="text-sm font-medium text-foreground">
-                          {formatScanType(scan.type)}
+                          {scanTypeLabel(scan.type)}
                         </span>
                         <span
                           className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusBadge(

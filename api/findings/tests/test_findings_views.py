@@ -29,6 +29,8 @@ class TestList:
         assert set(row) == {
             "id",
             "scan",
+            "kind",
+            "severity",
             "repository",
             "type",
             "value",
@@ -44,6 +46,29 @@ class TestList:
         }
         assert row["scan"] == scan.id
         assert row["value"] == SECRET
+        # A finding from the secret scanner is a secret and is not rated.
+        assert row["kind"] == "secret"
+        assert row["severity"] == ""
+
+    def test_filter_by_kind_and_severity(self, auth_client, scan, make_finding):
+        make_finding(scan)
+        high = make_finding(
+            scan, kind="exposure", severity="high", type="git-config",
+            repository="https://app.example.com", file="https://app.example.com/.git/config",
+            value="[core]", email="", commit_hash="", commit_url=None,
+        )
+        low = make_finding(
+            scan, kind="exposure", severity="low", type="robots-txt",
+            repository="https://app.example.com", email="", commit_hash="",
+        )
+
+        def ids(query):
+            return {row["id"] for row in auth_client.get(f"/findings/?{query}").json()["results"]}
+
+        assert ids("kind=exposure") == {high.id, low.id}
+        assert ids("kind=exposure&severity=high") == {high.id}
+        assert len(ids("kind=secret")) == 1
+        assert auth_client.get("/findings/?kind=nonsense").status_code == 400
 
     def test_response_is_paginated(self, auth_client, scan, make_finding):
         for index in range(30):
@@ -184,6 +209,8 @@ class TestDetail:
             f"/findings/{finding.id}/",
             {
                 "validated": True,
+                "kind": "exposure",
+                "severity": "critical",
                 "value": "tampered",
                 "repository": "https://github.com/evil/repo",
                 "type": "tampered",

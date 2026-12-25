@@ -20,6 +20,11 @@ from tools.finding_tools import (
     create_ignore_domain,
     delete_ignore_domain
 )
+from tools.asset_tools import (
+    list_assets,
+    list_asset_domains,
+    delete_asset_domain
+)
 from tools.settings_tools import (
     get_settings,
     update_settings
@@ -56,6 +61,11 @@ mcp.tool(delete_ignore_type)
 mcp.tool(list_ignore_domains)
 mcp.tool(create_ignore_domain)
 mcp.tool(delete_ignore_domain)
+
+# Asset tools
+mcp.tool(list_assets)
+mcp.tool(list_asset_domains)
+mcp.tool(delete_asset_domain)
 
 # Settings tools
 mcp.tool(get_settings)

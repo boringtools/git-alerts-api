@@ -15,6 +15,8 @@ export const Findings: React.FC = () => {
 
   // Filter form state
   const [filterForm, setFilterForm] = useState({
+    kind: searchParams.get('kind') || '',
+    severity: searchParams.get('severity') || '',
     type: searchParams.get('type') || '',
     value: searchParams.get('value') || '',
     email: searchParams.get('email') || '',
@@ -26,6 +28,8 @@ export const Findings: React.FC = () => {
 
   // Extract all filter parameters from URL
   const filters = {
+    kind: searchParams.get('kind') || undefined,
+    severity: searchParams.get('severity') || undefined,
     type: searchParams.get('type') || undefined,
     value: searchParams.get('value') || undefined,
     email: searchParams.get('email') || undefined,
@@ -116,6 +120,8 @@ export const Findings: React.FC = () => {
 
   const handleClearFilters = () => {
     setFilterForm({
+      kind: '',
+      severity: '',
       type: '',
       value: '',
       email: '',
@@ -158,6 +164,17 @@ export const Findings: React.FC = () => {
     if (window.confirm(`Are you sure you want to delete ${count} finding${count > 1 ? 's' : ''}? This action cannot be undone.`)) {
       bulkDeleteMutation.mutate(Array.from(selectedFindings));
     }
+  };
+
+  const getSeverityBadge = (severity: string) => {
+    const styles: Record<string, string> = {
+      critical: 'bg-red-500/10 text-red-600 dark:text-red-400',
+      high: 'bg-orange-500/10 text-orange-600 dark:text-orange-400',
+      medium: 'bg-yellow-500/10 text-yellow-600 dark:text-yellow-400',
+      low: 'bg-blue-500/10 text-blue-600 dark:text-blue-400',
+      info: 'bg-muted text-muted-foreground',
+    };
+    return styles[severity] || 'bg-muted text-muted-foreground';
   };
 
   const getValidatedBadge = (validated: boolean) => {
@@ -238,6 +255,43 @@ export const Findings: React.FC = () => {
         <div className="bg-card border border-border rounded-lg p-6">
           <h2 className="text-lg font-semibold text-foreground mb-4">Filter Findings</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {/* Kind Filter */}
+            <div>
+              <label htmlFor="finding-kind" className="block text-sm font-medium text-foreground mb-2">
+                Kind
+              </label>
+              <select
+                id="finding-kind"
+                value={filterForm.kind}
+                onChange={(e) => setFilterForm({ ...filterForm, kind: e.target.value })}
+                className="w-full px-3 py-2 bg-background border border-input rounded-md text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              >
+                <option value="">All</option>
+                <option value="secret">Secret</option>
+                <option value="exposure">Exposure</option>
+              </select>
+            </div>
+
+            {/* Severity Filter */}
+            <div>
+              <label htmlFor="finding-severity" className="block text-sm font-medium text-foreground mb-2">
+                Severity
+              </label>
+              <select
+                id="finding-severity"
+                value={filterForm.severity}
+                onChange={(e) => setFilterForm({ ...filterForm, severity: e.target.value })}
+                className="w-full px-3 py-2 bg-background border border-input rounded-md text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              >
+                <option value="">All</option>
+                <option value="critical">Critical</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+                <option value="info">Info</option>
+              </select>
+            </div>
+
             {/* Type Filter */}
             <div>
               <label className="block text-sm font-medium text-foreground mb-2">
@@ -423,6 +477,15 @@ export const Findings: React.FC = () => {
                         <span className="text-sm font-medium text-foreground">
                           {finding.type}
                         </span>
+                        {finding.severity && (
+                          <span
+                            className={`ml-2 px-2 py-0.5 rounded-full text-xs font-medium ${getSeverityBadge(
+                              finding.severity
+                            )}`}
+                          >
+                            {finding.severity.toUpperCase()}
+                          </span>
+                        )}
                       </td>
                       <td className="px-6 py-4 max-w-xs">
                         <div className="text-sm text-foreground truncate">
