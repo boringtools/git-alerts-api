@@ -153,6 +153,9 @@ curl http://localhost:8000/scans/1/ \
 | `search_users` | Repos from user search | `location:San Francisco` |
 | `js_bundles` | Page, scripts and source maps a website serves | `app.example.com` |
 | `js_domain` | The same, for a domain and every sub-domain found | `example.com` |
+| `gitlab_group` | Public projects of a GitLab group and its subgroups | `my-group/subgroup` |
+| `gitlab_instance` | Every public project of a self-hosted GitLab | `gitlab.example.com` |
+| `gitlab_search_projects` | Public gitlab.com projects matching a term | `deploy-scripts` or `topic:ansible` |
 
 `js_bundles` needs no GitHub integration. The value is a bare public hostname (no scheme, port or path).
 The scanner fetches `https://<hostname>/`, then the scripts that page names on the same host or its
@@ -169,6 +172,21 @@ first-party, so a sub-domain may redirect to a sibling. A secret seen on several
 Counters: total = hosts found, scanned = hosts with a page that was scanned, ignored = hosts with no
 public address, no website, the same page as an earlier host, or over the limit. The scan fails if
 subfinder is not installed.
+
+`gitlab_group` and `gitlab_instance` list public projects through the GitLab API and scan each one the
+same way as a GitHub repository (same skip window, ignore lists and findings). They need no integration.
+For `gitlab_group` the value is a group path on gitlab.com (`my-group/subgroup`) or the group's https URL
+on a self-hosted GitLab (`https://gitlab.example.com/my-group`); projects only shared with the group are
+left out, and a scan covers up to 5,000 projects. For `gitlab_instance` the value is the bare hostname of
+a self-hosted GitLab; a scan covers its first 2,000 public projects, oldest first, and `gitlab.com` itself
+is refused. A GitLab integration (provider `gitlab`, a personal access token with `read_api`) is optional:
+it raises the gitlab.com rate limit and is sent to gitlab.com only, never to a self-hosted host. A
+self-hosted host is reached over HTTPS on port 443 only, must resolve to a public address, and a project
+is scanned only when its URL is a plain https URL on that same host.
+
+`gitlab_search_projects` runs on gitlab.com only. The value is a term of 3 to 100 characters matched
+against project names, paths and descriptions (GitLab has no anonymous search of file contents), or
+`topic:<name>` to list projects by topic. The newest 500 matching public projects are scanned.
 
 ## Configuration
 

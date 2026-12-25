@@ -7,6 +7,7 @@ class UserIntegration(models.Model):
     
     class Provider(models.TextChoices):
         GITHUB = "github", "GitHub"
+        GITLAB = "gitlab", "GitLab"
         SLACK = "slack", "Slack"
     
     class Status(models.TextChoices):

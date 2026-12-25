@@ -14,6 +14,9 @@ class Scan(models.Model):
         SEARCH_USERS = "search_users", "Search Users"
         JS_BUNDLES = "js_bundles", "JavaScript Bundles"
         JS_DOMAIN = "js_domain", "JavaScript Domain"
+        GITLAB_GROUP = "gitlab_group", "GitLab Group"
+        GITLAB_INSTANCE = "gitlab_instance", "GitLab Instance"
+        GITLAB_SEARCH_PROJECTS = "gitlab_search_projects", "GitLab Search Projects"
 
     class ScanStatus(models.TextChoices):
         QUEUED = "queued", "Queued"

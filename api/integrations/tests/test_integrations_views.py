@@ -109,7 +109,7 @@ class TestCreate:
             {"provider": "github", "token": "short"},
             {"provider": "github", "token": ""},
             {"provider": "github"},
-            {"provider": "gitlab", "token": TOKEN},
+            {"provider": "bitbucket", "token": TOKEN},
             {"token": TOKEN},
         ],
     )

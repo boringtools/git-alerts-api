@@ -464,3 +464,82 @@ class TestGet:
             http_client.get("https://app.example.com/", LIMIT)
 
         assert opened == [("93.184.216.34", "app.example.com")]
+
+
+class TestRequestHeaders:
+    """Extra headers, used for API tokens."""
+
+    def test_extra_headers_are_sent(self, client, server):
+        server.routes["/api"] = (200, {}, b"{}")
+
+        client.get(
+            "https://api.example.com/api", 1000, headers={"PRIVATE-TOKEN": "tok-123"}
+        )
+
+        sent = {k.lower(): v for k, v in server.seen[0]["headers"].items()}
+        assert sent["private-token"] == "tok-123"
+        assert sent["user-agent"] == safe_http.USER_AGENT
+
+    def test_user_agent_and_accept_can_be_replaced(self, client, server):
+        server.routes["/api"] = (200, {}, b"{}")
+
+        client.get(
+            "https://api.example.com/api",
+            1000,
+            headers={"user-agent": "Custom/1.0", "ACCEPT": "application/json"},
+        )
+
+        sent = {k.lower(): v for k, v in server.seen[0]["headers"].items()}
+        assert sent["user-agent"] == "Custom/1.0"
+        assert sent["accept"] == "application/json"
+        # Replaced, not sent twice.
+        assert len(sent) == len(server.seen[0]["headers"])
+
+    def test_headers_the_client_depends_on_cannot_be_replaced(self, client, server):
+        server.routes["/api"] = (200, {}, b"{}")
+
+        client.get(
+            "https://api.example.com/api",
+            1000,
+            headers={"Host": "evil.test", "Connection": "keep-alive", "Accept-Encoding": "br"},
+        )
+
+        sent = server.seen[0]["headers"]
+        assert sent["Host"] == "api.example.com"
+        assert sent["Connection"] == "close"
+        assert sent["Accept-Encoding"] == "gzip"
+
+    def test_headers_follow_a_redirect_on_the_same_host(self, client, server):
+        server.routes["/old"] = (302, {"Location": "/new"}, b"")
+        server.routes["/new"] = (200, {}, b"{}")
+
+        client.get("https://api.example.com/old", 1000, headers={"PRIVATE-TOKEN": "tok-123"})
+
+        assert [r["headers"].get("PRIVATE-TOKEN") for r in server.seen] == ["tok-123", "tok-123"]
+
+    def test_headers_are_not_sent_to_another_host_on_redirect(self, client, server):
+        server.routes["/old"] = (302, {"Location": "https://other.example.com/new"}, b"")
+        server.routes["/new"] = (200, {}, b"{}")
+
+        client.get("https://api.example.com/old", 1000, headers={"PRIVATE-TOKEN": "tok-123"})
+
+        first, second = server.seen
+        assert first["headers"].get("PRIVATE-TOKEN") == "tok-123"
+        assert second["headers"]["Host"] == "other.example.com"
+        assert "PRIVATE-TOKEN" not in second["headers"]
+
+    def test_headers_do_not_come_back_after_leaving_the_first_host(self, client, server):
+        server.routes["/a"] = (302, {"Location": "https://other.example.com/b"}, b"")
+        server.routes["/b"] = (302, {"Location": "https://other.example.com/c"}, b"")
+        server.routes["/c"] = (200, {}, b"{}")
+
+        client.get("https://api.example.com/a", 1000, headers={"PRIVATE-TOKEN": "tok-123"})
+
+        assert [("PRIVATE-TOKEN" in r["headers"]) for r in server.seen] == [True, False, False]
+
+    @pytest.mark.parametrize("value", ["tok\r\nX-Injected: 1", "tok\nX-Injected: 1"])
+    def test_a_header_value_with_a_line_break_is_refused(self, client, server, value):
+        with pytest.raises(FetchError):
+            client.get("https://api.example.com/api", 1000, headers={"PRIVATE-TOKEN": value})
+
+        assert all("X-Injected" not in r["headers"] for r in server.seen)

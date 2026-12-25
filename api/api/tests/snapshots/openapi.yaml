@@ -1067,10 +1067,12 @@ components:
     ProviderEnum:
       enum:
       - github
+      - gitlab
       - slack
       type: string
       description: |-
         * `github` - GitHub
+        * `gitlab` - GitLab
         * `slack` - Slack
     Scan:
       type: object
@@ -1208,6 +1210,9 @@ components:
       - search_users
       - js_bundles
       - js_domain
+      - gitlab_group
+      - gitlab_instance
+      - gitlab_search_projects
       type: string
       description: |-
         * `org_repos` - Organization Repositories
@@ -1219,6 +1224,9 @@ components:
         * `search_users` - Search Users
         * `js_bundles` - JavaScript Bundles
         * `js_domain` - JavaScript Domain
+        * `gitlab_group` - GitLab Group
+        * `gitlab_instance` - GitLab Instance
+        * `gitlab_search_projects` - GitLab Search Projects
     UserIntegration:
       type: object
       description: Serializer for creating and updating an integration token

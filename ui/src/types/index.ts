@@ -33,7 +33,10 @@ export type ScanType =
   | 'search_repos'
   | 'search_users'
   | 'js_bundles'
-  | 'js_domain';
+  | 'js_domain'
+  | 'gitlab_group'
+  | 'gitlab_instance'
+  | 'gitlab_search_projects';
 
 export type ScanStatus = 'queued' | 'in_progress' | 'completed' | 'failed';
 
@@ -98,7 +101,7 @@ export interface CreateIgnoreDomainRequest {
 }
 
 // Integration Types
-export type IntegrationType = 'github' | 'slack';
+export type IntegrationType = 'github' | 'gitlab' | 'slack';
 export type IntegrationStatus = 'connected' | 'disconnected' | 'pending' | 'failed';
 
 export interface UserIntegration {

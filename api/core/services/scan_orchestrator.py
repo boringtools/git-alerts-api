@@ -84,6 +84,10 @@ class ScanOrchestrator:
             repo_url = self.extract_repo_url_from_response(self.scan.type, repo)
             unique_repos_to_scan.add(repo_url)
 
+        self.scan_repositories(unique_repos_to_scan)
+
+    def scan_repositories(self, unique_repos_to_scan: set[str]):
+        """Scan each repository URL once and save its findings"""
         self.scan.total_repositories = len(unique_repos_to_scan)
         self.scan.save()
 
@@ -234,7 +238,7 @@ class ScanOrchestrator:
                     line=finding.get("line"),
                     email=finding.get("author") or "",
                     commit_hash=commit,
-                    commit_url=f"{repo_url}/commit/{commit}" if commit else None,
+                    commit_url=self.commit_url(repo_url, commit) if commit else None,
                 )
                 self.scan.total_findings += 1
                 self.scan.save()
@@ -245,6 +249,11 @@ class ScanOrchestrator:
         logger.info(
             f"event=scan_orchestrator_findings_saved scan={self.scan.id} repository={repo_url} findings_count={self.scan.total_findings}"
         )
+
+    @staticmethod
+    def commit_url(repo_url: str, commit: str) -> str:
+        """Web URL of a commit in the repository"""
+        return f"{repo_url}/commit/{commit}"
 
     @staticmethod
     def extract_repo_url_from_response(scan_type: str, response: dict) -> str:

@@ -144,7 +144,7 @@ class TestCreate:
         assert response.status_code == 201
 
     @pytest.mark.parametrize(
-        "scan_type", [t for t in Scan.ScanTypes.values if not t.startswith("js_")]
+        "scan_type", [t for t in Scan.ScanTypes.values if not t.startswith(("js_", "gitlab_"))]
     )
     def test_github_scan_types_still_need_the_integration(
         self, auth_client, queue, scan_type
@@ -158,7 +158,7 @@ class TestCreate:
         queue.assert_not_called()
 
     @pytest.mark.parametrize(
-        "scan_type", [t for t in Scan.ScanTypes.values if not t.startswith("js_")]
+        "scan_type", [t for t in Scan.ScanTypes.values if not t.startswith(("js_", "gitlab_"))]
     )
     def test_github_scan_values_are_not_treated_as_hostnames(
         self, auth_client, connected_github_integration, queue, scan_type

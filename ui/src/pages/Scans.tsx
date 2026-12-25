@@ -143,6 +143,9 @@ export const Scans: React.FC = () => {
       search_users: 'Search Users',
       js_bundles: 'JavaScript Bundles',
       js_domain: 'JavaScript Domain',
+      gitlab_group: 'GitLab Group',
+      gitlab_instance: 'GitLab Instance',
+      gitlab_search_projects: 'GitLab Search Projects',
     };
     return typeMap[type] || type;
   };
@@ -245,6 +248,9 @@ export const Scans: React.FC = () => {
                 <option value="search_users">Search Users</option>
                 <option value="js_bundles">JavaScript Bundles</option>
                 <option value="js_domain">JavaScript Domain</option>
+                <option value="gitlab_group">GitLab Group</option>
+                <option value="gitlab_instance">GitLab Instance</option>
+                <option value="gitlab_search_projects">GitLab Search Projects</option>
               </select>
             </div>
 

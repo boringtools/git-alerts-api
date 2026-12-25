@@ -58,6 +58,24 @@ const SCAN_TYPES: { value: ScanType; label: string; description: string }[] = [
     description:
       'Find the sub-domains of a domain, then scan the JavaScript each one serves. Needs subfinder installed on the server.',
   },
+  {
+    value: 'gitlab_group',
+    label: 'GitLab Group',
+    description:
+      'Scan the public projects of a GitLab group and its subgroups, on gitlab.com or a self-hosted GitLab. No integration needed.',
+  },
+  {
+    value: 'gitlab_instance',
+    label: 'GitLab Instance',
+    description:
+      'Scan every public project of a self-hosted GitLab, up to 2,000 projects. No integration needed.',
+  },
+  {
+    value: 'gitlab_search_projects',
+    label: 'GitLab Search Projects',
+    description:
+      'Scan public gitlab.com projects whose name, path or description matches a term, newest first, up to 500 projects. No integration needed.',
+  },
 ];
 
 export const NewScan: React.FC = () => {
@@ -86,7 +104,7 @@ export const NewScan: React.FC = () => {
       <div>
         <h1 className="text-3xl font-bold text-foreground">Create New Scan</h1>
         <p className="text-muted-foreground mt-2">
-          Configure a new security scan for GitHub repositories or a website
+          Configure a new security scan for GitHub repositories, GitLab projects or a website
         </p>
       </div>
 
@@ -119,7 +137,7 @@ export const NewScan: React.FC = () => {
           {/* Query Input */}
           <div>
             <label className="block text-sm font-medium text-foreground mb-2">
-              {scanType === 'js_bundles' ? 'Hostname' : scanType === 'js_domain' ? 'Domain' : 'Query'}
+              {getQueryLabel(scanType)}
             </label>
             <input
               type="text"
@@ -202,8 +220,28 @@ function getQueryPlaceholder(scanType: ScanType): string {
       return 'e.g., app.example.com';
     case 'js_domain':
       return 'e.g., example.com';
+    case 'gitlab_group':
+      return 'e.g., my-group/subgroup';
+    case 'gitlab_instance':
+      return 'e.g., gitlab.example.com';
+    case 'gitlab_search_projects':
+      return 'e.g., deploy-scripts or topic:ansible';
     default:
       return '';
+  }
+}
+
+function getQueryLabel(scanType: ScanType): string {
+  switch (scanType) {
+    case 'js_bundles':
+    case 'gitlab_instance':
+      return 'Hostname';
+    case 'js_domain':
+      return 'Domain';
+    case 'gitlab_group':
+      return 'Group';
+    default:
+      return 'Query';
   }
 }
 
@@ -227,6 +265,12 @@ function getQueryHelp(scanType: ScanType): string {
       return 'Enter a hostname only, without https://, a port or a path. Scripts on its subdomains are included; other domains are not fetched.';
     case 'js_domain':
       return 'Enter a domain only, without https://, a port or a path. Sub-domains are found from public sources, then each one is scanned.';
+    case 'gitlab_group':
+      return 'Enter a group path on gitlab.com, or the https URL of a group on a self-hosted GitLab (https://gitlab.example.com/my-group). Only public projects are scanned.';
+    case 'gitlab_instance':
+      return 'Enter the hostname of a self-hosted GitLab, without https://, a port or a path. gitlab.com itself is too large; use a GitLab group scan for it.';
+    case 'gitlab_search_projects':
+      return 'Enter a term of 3 to 100 characters. It is matched against project names, paths and descriptions, not file contents. Use topic:<name> to list projects by topic.';
     default:
       return '';
   }

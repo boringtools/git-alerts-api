@@ -5,6 +5,12 @@ from .models import Scan
 from integrations.models import UserIntegration
 from integrations.tasks import validate_github_integration
 from core.clients.github_client import GitHubClient, GitHubAuthError
+from core.clients.gitlab_client import (
+    GITLAB_COM,
+    GitLabAuthError,
+    GitLabClient,
+    parse_group_target,
+)
 from core.clients.trufflehog_client import TruffleHogClient
 from core.clients.js_bundle_client import JsBundleCollector
 from core.clients.safe_http import SafeHttpClient
@@ -12,8 +18,15 @@ from core.clients.subfinder_client import SubfinderClient
 from core.services.scan_orchestrator import ScanOrchestrator
 from core.services.js_bundle_scan_orchestrator import JsBundleScanOrchestrator
 from core.services.js_domain_scan_orchestrator import JsDomainScanOrchestrator
+from core.services.gitlab_scan_orchestrator import GitLabScanOrchestrator
 
 logger = getLogger(__name__)
+
+GITLAB_SCAN_TYPES = (
+    Scan.ScanTypes.GITLAB_GROUP,
+    Scan.ScanTypes.GITLAB_INSTANCE,
+    Scan.ScanTypes.GITLAB_SEARCH_PROJECTS,
+)
 
 
 @shared_task
@@ -50,6 +63,16 @@ def run_scan_task(scan_id):
                     collector=JsBundleCollector(),
                     trufflehog_client=TruffleHogClient(),
                 ).run()
+
+            scan.status = Scan.ScanStatus.COMPLETED
+            scan.completed_at = timezone.now()
+            scan.save()
+            logger.info(f"event=scan_completed scan_id={scan_id}")
+            return
+
+        # A GitLab scan reads public projects and does not use GitHub either.
+        if scan.type in GITLAB_SCAN_TYPES:
+            run_gitlab_scan(scan)
 
             scan.status = Scan.ScanStatus.COMPLETED
             scan.completed_at = timezone.now()
@@ -129,4 +152,47 @@ def run_scan_task(scan_id):
         if scan:
             scan.status = Scan.ScanStatus.FAILED
             scan.save()
+        raise
+
+
+def run_gitlab_scan(scan):
+    """Run a GitLab group or instance scan
+
+    The user's GitLab token is optional. It is used for gitlab.com only and is
+    never given to the client of a self-hosted instance.
+    """
+    if scan.type == Scan.ScanTypes.GITLAB_GROUP:
+        host, _ = parse_group_target(scan.value)
+    elif scan.type == Scan.ScanTypes.GITLAB_INSTANCE:
+        host = scan.value
+    else:
+        # A project search always runs on gitlab.com.
+        host = GITLAB_COM
+
+    gitlab_integration = None
+    token = None
+    if host == GITLAB_COM:
+        gitlab_integration = UserIntegration.objects.filter(
+            user=scan.user,
+            provider=UserIntegration.Provider.GITLAB,
+            status=UserIntegration.Status.CONNECTED,
+        ).first()
+        if gitlab_integration:
+            token = gitlab_integration.get_token()
+
+    try:
+        GitLabScanOrchestrator(
+            scan=scan,
+            gitlab_client=GitLabClient(host=host, token=token),
+            trufflehog_client=TruffleHogClient(),
+        ).run()
+    except GitLabAuthError:
+        if gitlab_integration:
+            gitlab_integration.status = UserIntegration.Status.FAILED
+            gitlab_integration.error_message = "GitLab token is invalid or expired"
+            gitlab_integration.last_validated_at = timezone.now()
+            gitlab_integration.save()
+            logger.info(
+                f"event=integration_marked_failed integration_id={gitlab_integration.id} reason=auth_error"
+            )
         raise

@@ -31,6 +31,16 @@ def run_validation_task(integration_id):
                 integration.status = UserIntegration.Status.FAILED
                 integration.error_message = error_message
 
+        elif integration.provider == "gitlab":
+            is_valid, error_message = validate_gitlab_integration(integration.get_token())
+
+            if is_valid:
+                integration.status = UserIntegration.Status.CONNECTED
+                integration.error_message = ''
+            else:
+                integration.status = UserIntegration.Status.FAILED
+                integration.error_message = error_message
+
         elif integration.provider == "slack":
             if validate_slack_integration(integration.get_token()):
                 integration.status = UserIntegration.Status.CONNECTED
@@ -91,6 +101,38 @@ def validate_github_integration(github_token: str) -> tuple[bool, str]:
             exc_info=True
         )
         return (False, f'Validation error: {str(e)}')
+
+def validate_gitlab_integration(gitlab_token: str) -> tuple[bool, str]:
+    """
+    Validate a GitLab token against gitlab.com
+    Returns: (is_valid, error_message)
+
+    The token is only ever used for gitlab.com, so that is the only host it is
+    checked against.
+    """
+    try:
+        response = requests.get(
+            url="https://gitlab.com/api/v4/user",
+            headers={"PRIVATE-TOKEN": gitlab_token},
+            timeout=10,
+            allow_redirects=False,
+        )
+
+        if response.status_code == 200:
+            return (True, '')
+        elif response.status_code == 401:
+            return (False, 'Token is invalid or expired')
+        elif response.status_code == 403:
+            return (False, 'Token lacks required permissions (read_api)')
+        else:
+            return (False, f'GitLab API error: {response.status_code}')
+
+    except requests.RequestException as e:
+        logger.error(
+            f"event=validate_gitlab_integration_failed error={type(e).__name__}"
+        )
+        return (False, f'Network error: {type(e).__name__}')
+
 
 def validate_slack_integration(slack_token: str) -> bool:
     """Validates Slack token against the auth.test API"""
