@@ -167,7 +167,7 @@ class TestCreate:
 
     @pytest.mark.parametrize("scan_type", [choice for choice, _ in Scan.ScanTypes.choices])
     def test_every_scan_type_is_accepted(
-        self, auth_client, user, connected_github_integration, queue, scan_type
+        self, auth_client, user, connected_github_integration, make_integration, queue, scan_type
     ):
         from django.utils import timezone
 
@@ -181,6 +181,11 @@ class TestCreate:
             last_seen=timezone.now(),
         )
         value = "acme.example.com" if takes_hostname else "acme"
+        # A Postman scan needs the Postman integration, and a workspace scan
+        # takes a workspace id.
+        make_integration(user, provider="postman", token="PMAK-example-key-0123456789")
+        if scan_type == "postman_workspace":
+            value = "11111111-1111-4111-8111-111111111111"
         response = auth_client.post(
             "/scans/", {"type": scan_type, "value": value}, format="json"
         )

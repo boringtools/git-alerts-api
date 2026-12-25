@@ -22,6 +22,8 @@ def test_scan_types_are_stable():
         "gitlab_search_projects",
         "domain_hosts",
         "domain_exposures",
+        "postman_search",
+        "postman_workspace",
     }
 
 

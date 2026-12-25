@@ -38,7 +38,7 @@ export const NewScan: React.FC = () => {
       <div>
         <h1 className="text-3xl font-bold text-foreground">Create New Scan</h1>
         <p className="text-muted-foreground mt-2">
-          Scan GitHub repositories, GitLab projects or a website for secrets, or list the hosts of a domain
+          Scan GitHub repositories, GitLab projects, Postman workspaces or a website for secrets, or list the hosts of a domain
         </p>
       </div>
 
@@ -167,6 +167,10 @@ function getQueryPlaceholder(scanType: ScanType): string {
       return 'e.g., gitlab.example.com';
     case 'gitlab_search_projects':
       return 'e.g., deploy-scripts or topic:ansible';
+    case 'postman_search':
+      return 'e.g., acme';
+    case 'postman_workspace':
+      return 'e.g., https://go.postman.co/workspace/<workspace id>';
     default:
       return '';
   }
@@ -183,6 +187,10 @@ function getQueryLabel(scanType: ScanType): string {
       return 'Domain';
     case 'gitlab_group':
       return 'Group';
+    case 'postman_search':
+      return 'Search Term';
+    case 'postman_workspace':
+      return 'Workspace';
     default:
       return 'Query';
   }
@@ -218,6 +226,10 @@ function getQueryHelp(scanType: ScanType): string {
       return 'Enter the hostname of a self-hosted GitLab, without https://, a port or a path. gitlab.com itself is too large; use a GitLab group scan for it.';
     case 'gitlab_search_projects':
       return 'Enter a term of 3 to 100 characters. It is matched against project names, paths and descriptions, not file contents. Use topic:<name> to list projects by topic.';
+    case 'postman_search':
+      return 'Enter a company or product name of 2 to 100 characters. Public workspaces of other teams that match it are scanned, best match first. Postman hides many detected secrets in public workspaces itself, so expect few results.';
+    case 'postman_workspace':
+      return 'Enter the workspace id, or a link that contains it (https://go.postman.co/workspace/<id>). A link with only the workspace name does not work; the id is under Workspace Settings in Postman.';
     default:
       return '';
   }

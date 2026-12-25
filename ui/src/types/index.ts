@@ -38,7 +38,9 @@ export type ScanType =
   | 'gitlab_instance'
   | 'gitlab_search_projects'
   | 'domain_hosts'
-  | 'domain_exposures';
+  | 'domain_exposures'
+  | 'postman_search'
+  | 'postman_workspace';
 
 export type ScanStatus = 'queued' | 'in_progress' | 'completed' | 'failed';
 
@@ -142,7 +144,7 @@ export interface CreateIgnoreDomainRequest {
 }
 
 // Integration Types
-export type IntegrationType = 'github' | 'gitlab' | 'slack';
+export type IntegrationType = 'github' | 'gitlab' | 'slack' | 'postman';
 export type IntegrationStatus = 'connected' | 'disconnected' | 'pending' | 'failed';
 
 export interface UserIntegration {

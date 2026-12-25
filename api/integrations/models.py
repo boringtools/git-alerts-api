@@ -9,6 +9,7 @@ class UserIntegration(models.Model):
         GITHUB = "github", "GitHub"
         GITLAB = "gitlab", "GitLab"
         SLACK = "slack", "Slack"
+        POSTMAN = "postman", "Postman"
     
     class Status(models.TextChoices):
         CONNECTED = "connected", "Connected",

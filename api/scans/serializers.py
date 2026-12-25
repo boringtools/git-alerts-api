@@ -8,6 +8,7 @@ from core.clients.gitlab_client import (
     parse_group_target,
     parse_project_search,
 )
+from core.clients.postman_client import parse_search_term, parse_workspace_target
 from core.clients.safe_http import normalize_hostname
 from assets.models import Asset
 
@@ -80,6 +81,43 @@ class ScanSerializer(serializers.ModelSerializer):
                 )
             attrs["value"] = value
 
+        # A Postman scan reads public workspaces with the user's own Postman
+        # API key, so that integration has to be connected. It uses no GitHub.
+        is_postman_scan = type in (
+            Scan.ScanTypes.POSTMAN_SEARCH,
+            Scan.ScanTypes.POSTMAN_WORKSPACE,
+        )
+
+        if type == Scan.ScanTypes.POSTMAN_SEARCH:
+            try:
+                value = parse_search_term(value)
+            except ValueError:
+                raise serializers.ValidationError(
+                    "For a Postman workspace search the value must be a search term "
+                    "of 2 to 100 characters, such as a company or product name."
+                )
+            attrs["value"] = value
+
+        if type == Scan.ScanTypes.POSTMAN_WORKSPACE:
+            try:
+                value = parse_workspace_target(value)
+            except ValueError:
+                raise serializers.ValidationError(
+                    "For a Postman workspace scan the value must be a workspace id, or "
+                    "a link that contains it (https://go.postman.co/workspace/<id>)."
+                )
+            attrs["value"] = value
+
+        if is_postman_scan and not UserIntegration.objects.filter(
+            user=user,
+            provider=UserIntegration.Provider.POSTMAN,
+            status=UserIntegration.Status.CONNECTED,
+        ).exists():
+            raise serializers.ValidationError(
+                "Postman integration is not connected. Add a Postman API key "
+                "via /integrations/ first"
+            )
+
         # A GitLab scan reads public projects only. It needs no integration:
         # a GitLab token is optional and only raises the gitlab.com rate limit.
         is_gitlab_scan = type in (
@@ -128,7 +166,11 @@ class ScanSerializer(serializers.ModelSerializer):
         ).first()
 
         needs_github = not (
-            is_js_scan or is_gitlab_scan or is_domain_hosts_scan or is_exposure_scan
+            is_js_scan
+            or is_gitlab_scan
+            or is_domain_hosts_scan
+            or is_exposure_scan
+            or is_postman_scan
         )
 
         if needs_github and (

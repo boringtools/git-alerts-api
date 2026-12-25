@@ -269,7 +269,33 @@ export const Integrations: React.FC = () => {
         )}
       </div>
 
-      <GitLabCard integration={integrations.find((i) => i.provider === 'gitlab')} />
+      <TokenCard
+        integration={integrations.find((i) => i.provider === 'gitlab')}
+        provider="gitlab"
+        title="GitLab"
+        summary="Optional. GitLab scans work without a token; one raises the gitlab.com rate limit."
+        emptyLabel="Optional"
+        tokenLabel="GitLab Personal Access Token"
+        placeholder="glpat-xxxxxxxxxxxxxxxxxxxx"
+      >
+        Use a personal access token with the{' '}
+        <code className="px-1 py-0.5 bg-background rounded">read_api</code> scope. It is sent
+        to gitlab.com only, never to a self-hosted GitLab.
+      </TokenCard>
+
+      <TokenCard
+        integration={integrations.find((i) => i.provider === 'postman')}
+        provider="postman"
+        title="Postman"
+        summary="Needed for Postman scans, which read public workspaces through the Postman API."
+        emptyLabel="Not Connected"
+        tokenLabel="Postman API Key"
+        placeholder="PMAK-xxxxxxxxxxxxxxxxxxxx"
+      >
+        Use an API key from a Postman account that holds no work of your own, such as a free
+        account made for scanning. A Postman key cannot be limited to reading, so it can
+        change whatever its account can. It is sent to api.postman.com only.
+      </TokenCard>
 
       {/* Slack Integration (Placeholder) */}
       <div className="bg-card border border-border rounded-lg p-6 opacity-50">
@@ -289,8 +315,30 @@ export const Integrations: React.FC = () => {
   );
 };
 
-// GitLab scans read public projects only, so this token is optional.
-const GitLabCard: React.FC<{ integration?: UserIntegration }> = ({ integration }) => {
+// A card for an integration that is one saved token: GitLab (optional, its
+// scans read public projects) and Postman (needed for Postman scans).
+interface TokenCardProps {
+  integration?: UserIntegration;
+  provider: 'gitlab' | 'postman';
+  title: string;
+  summary: string;
+  // Shown as the status while no token is saved.
+  emptyLabel: string;
+  tokenLabel: string;
+  placeholder: string;
+  children: React.ReactNode;
+}
+
+const TokenCard: React.FC<TokenCardProps> = ({
+  integration,
+  provider,
+  title,
+  summary,
+  emptyLabel,
+  tokenLabel,
+  placeholder,
+  children,
+}) => {
   const queryClient = useQueryClient();
   const [token, setToken] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -315,13 +363,13 @@ const GitLabCard: React.FC<{ integration?: UserIntegration }> = ({ integration }
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (token.trim()) {
-      saveMutation.mutate({ provider: 'gitlab', token: token.trim() });
+      saveMutation.mutate({ provider, token: token.trim() });
     }
   };
 
   const statusLabel = integration
     ? integration.status.charAt(0).toUpperCase() + integration.status.slice(1)
-    : 'Optional';
+    : emptyLabel;
   const statusClass = !integration
     ? 'bg-muted text-muted-foreground'
     : integration.status === 'connected'
@@ -334,10 +382,8 @@ const GitLabCard: React.FC<{ integration?: UserIntegration }> = ({ integration }
     <div className="bg-card border border-border rounded-lg p-6">
       <div className="flex items-start justify-between mb-4">
         <div>
-          <h2 className="text-xl font-semibold text-foreground">GitLab</h2>
-          <p className="text-sm text-muted-foreground mt-1">
-            Optional. GitLab scans work without a token; one raises the gitlab.com rate limit.
-          </p>
+          <h2 className="text-xl font-semibold text-foreground">{title}</h2>
+          <p className="text-sm text-muted-foreground mt-1">{summary}</p>
         </div>
         <span className={`px-3 py-1 rounded-full text-sm font-medium ${statusClass}`}>
           {statusLabel}
@@ -352,28 +398,24 @@ const GitLabCard: React.FC<{ integration?: UserIntegration }> = ({ integration }
           </div>
         )}
 
-        <p className="text-sm text-muted-foreground">
-          Use a personal access token with the{' '}
-          <code className="px-1 py-0.5 bg-background rounded">read_api</code> scope. It is sent
-          to gitlab.com only, never to a self-hosted GitLab.
-        </p>
+        <p className="text-sm text-muted-foreground">{children}</p>
 
         {showForm ? (
           <form onSubmit={handleSave} className="space-y-3">
             <div>
               <label
-                htmlFor="gitlab-token"
+                htmlFor={`${provider}-token`}
                 className="block text-sm font-medium text-foreground mb-2"
               >
-                GitLab Personal Access Token
+                {tokenLabel}
               </label>
               <input
-                id="gitlab-token"
+                id={`${provider}-token`}
                 type="password"
                 autoComplete="off"
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
-                placeholder="glpat-xxxxxxxxxxxxxxxxxxxx"
+                placeholder={placeholder}
                 className="w-full px-3 py-2 bg-background border border-input rounded-md text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                 required
               />

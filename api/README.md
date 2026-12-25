@@ -158,6 +158,8 @@ curl http://localhost:8000/scans/1/ \
 | `gitlab_search_projects` | Public gitlab.com projects matching a term | `deploy-scripts` or `topic:ansible` |
 | `domain_hosts` | A domain's sub-domains, each probed and saved as an asset | `example.com` |
 | `domain_exposures` | nuclei over the saved hosts of a domain | `example.com` |
+| `postman_search` | Public Postman workspaces matching a term | `acme` |
+| `postman_workspace` | One public Postman workspace | `https://go.postman.co/workspace/<id>` |
 
 `js_bundles` needs no GitHub integration. The value is a bare public hostname (no scheme, port or path).
 The scanner fetches `https://<hostname>/`, then the scripts that page names on the same host or its
@@ -226,6 +228,17 @@ is scanned only when its URL is a plain https URL on that same host.
 `gitlab_search_projects` runs on gitlab.com only. The value is a term of 3 to 100 characters matched
 against project names, paths and descriptions (GitLab has no anonymous search of file contents), or
 `topic:<name>` to list projects by topic. The newest 500 matching public projects are scanned.
+
+`postman_search` and `postman_workspace` scan public Postman workspaces: collections, environments and
+saved responses, read by TruffleHog's Postman source. Both need a Postman integration (provider
+`postman`, a Postman API key) and no GitHub integration. A Postman key cannot be limited to reading, so
+use the key of an account that holds no work of your own. The key is sent to `api.postman.com` and is
+given to TruffleHog in its environment, never on the command line. For `postman_search` the value is a
+term of 2 to 100 characters; the first 50 matching public workspaces of other teams are scanned. For
+`postman_workspace` the value is a workspace id or a link that contains it. A finding has the workspace
+link as its `repository`, the link of the item as its `file`, and no committer or commit. A workspace
+that cannot be read is counted in `ignored_repositories`; the scan fails if none could be read. Postman
+replaces many detected secrets in public workspaces with placeholders, so expect few findings.
 
 ## Configuration
 

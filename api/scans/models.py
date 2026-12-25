@@ -19,6 +19,8 @@ class Scan(models.Model):
         GITLAB_SEARCH_PROJECTS = "gitlab_search_projects", "GitLab: Project Search"
         DOMAIN_HOSTS = "domain_hosts", "Assets: Host Discovery"
         DOMAIN_EXPOSURES = "domain_exposures", "Assets: Exposure Scan"
+        POSTMAN_SEARCH = "postman_search", "Postman: Workspace Search"
+        POSTMAN_WORKSPACE = "postman_workspace", "Postman: Workspace"
 
     class ScanStatus(models.TextChoices):
         QUEUED = "queued", "Queued"

@@ -274,3 +274,105 @@ class TestScanDirectory:
 
         with pytest.raises(TruffleHogError, match="code 1"):
             TruffleHogClient().scan_directory(WORKDIR)
+
+
+WORKSPACE = "11111111-1111-4111-8111-111111111111"
+POSTMAN_KEY = "PMAK-example-key-0123456789"
+
+
+def pm_line(**overrides):
+    """One line of `trufflehog postman --json` output."""
+    data = {
+        "SourceMetadata": {
+            "Data": {
+                "Postman": {
+                    "link": f"https://go.postman.co/request/123-abc",
+                    "workspace_uuid": WORKSPACE,
+                    "workspace_name": "Acme Public",
+                    "field_type": "request header",
+                }
+            }
+        },
+        "DetectorName": "Stripe",
+        "DetectorDescription": "Stripe secret key",
+        "Raw": "sk_live_example",
+        "Verified": True,
+    }
+    data.update(overrides)
+    return json.dumps(data)
+
+
+class TestScanPostmanWorkspace:
+    def test_key_goes_in_the_environment_and_never_on_the_command_line(self, run):
+        TruffleHogClient().scan_postman_workspace(WORKSPACE, POSTMAN_KEY)
+
+        command, kwargs = run.calls[0]
+        assert command == [
+            "trufflehog", "postman", f"--workspace-id={WORKSPACE}", "--json", "--only-verified",
+        ]
+        assert POSTMAN_KEY not in " ".join(command)
+        assert kwargs["env"]["POSTMAN_TOKEN"] == POSTMAN_KEY
+        assert "PATH" in kwargs["env"]
+        assert kwargs.get("shell") is not True
+        assert kwargs["timeout"] == 900
+
+    def test_unverified_findings_can_be_included(self, run):
+        TruffleHogClient().scan_postman_workspace(WORKSPACE, POSTMAN_KEY, only_verified=False)
+
+        assert "--only-verified" not in run.calls[0][0]
+
+    def test_maps_a_finding_to_the_item_it_was_found_in(self, run):
+        run.stdout = pm_line() + "\n\nnot json\n[1]\n"
+
+        findings = TruffleHogClient().scan_postman_workspace(WORKSPACE, POSTMAN_KEY)
+
+        assert findings == [
+            {
+                "link": "https://go.postman.co/request/123-abc",
+                "workspace_name": "Acme Public",
+                "location": "request header",
+                "type": "Stripe",
+                "description": "Stripe secret key",
+                "value": "sk_live_example",
+            }
+        ]
+
+    def test_line_without_postman_metadata_gives_none_fields(self, run):
+        run.stdout = pm_line(SourceMetadata={})
+
+        (finding,) = TruffleHogClient().scan_postman_workspace(WORKSPACE, POSTMAN_KEY)
+
+        assert finding["link"] is None
+        assert finding["value"] == "sk_live_example"
+
+    def test_timeout_is_an_error_not_an_empty_result(self, run):
+        run.error = subprocess.TimeoutExpired(cmd="trufflehog", timeout=900)
+
+        with pytest.raises(TruffleHogError, match="timed out"):
+            TruffleHogClient().scan_postman_workspace(WORKSPACE, POSTMAN_KEY)
+
+    def test_non_zero_exit_is_an_error_and_carries_no_output(self, run):
+        run.returncode = 1
+        run.stderr = f"boom {POSTMAN_KEY}"
+
+        with pytest.raises(TruffleHogError) as error:
+            TruffleHogClient().scan_postman_workspace(WORKSPACE, POSTMAN_KEY)
+
+        assert POSTMAN_KEY not in str(error.value)
+
+    def test_unread_workspace_is_an_error_though_trufflehog_exits_zero(self, run):
+        run.stderr = '{"level":"error","msg":"Error getting workspace","workspace_id":"x"}'
+
+        with pytest.raises(TruffleHogError, match="could not read"):
+            TruffleHogClient().scan_postman_workspace(WORKSPACE, POSTMAN_KEY)
+
+    def test_unread_collection_keeps_the_rest_of_the_workspace(self, run, caplog):
+        run.stdout = pm_line()
+        run.stderr = '{"level":"error","msg":"Error getting collection"}'
+
+        with caplog.at_level("WARNING"):
+            findings = TruffleHogClient().scan_postman_workspace(WORKSPACE, POSTMAN_KEY)
+
+        assert len(findings) == 1
+        assert "trufflehog_postman_scan_partial" in caplog.text
+        assert "unread_items=1" in caplog.text

@@ -84,6 +84,20 @@ export const SCAN_TYPES: ScanTypeInfo[] = [
       'Scan public gitlab.com projects whose name, path or description matches a term, newest first, up to 500 projects. No integration needed.',
   },
   {
+    value: 'postman_search',
+    group: 'Postman',
+    label: 'Workspace Search',
+    description:
+      'Find public Postman workspaces that match a term, then scan their collections, environments and saved responses, up to 50 workspaces. Needs the Postman integration.',
+  },
+  {
+    value: 'postman_workspace',
+    group: 'Postman',
+    label: 'Workspace',
+    description:
+      'Scan the collections, environments and saved responses of one public Postman workspace. Needs the Postman integration.',
+  },
+  {
     value: 'js_bundles',
     group: 'Website JavaScript',
     label: 'Single Site',

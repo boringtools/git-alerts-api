@@ -1,3 +1,4 @@
+import os
 import subprocess
 import json
 from logging import getLogger
@@ -177,5 +178,119 @@ class TruffleHogClient:
 
         logger.info(
             f"event=trufflehog_directory_scan_completed path={path} findings_count={len(all_findings)}"
+        )
+        return all_findings
+
+
+    def scan_postman_workspace(
+        self, workspace_id: str, token: str, only_verified: bool = True
+    ) -> list[dict]:
+        """Scan one Postman workspace for secrets using TruffleHog
+
+        The collections, environments and saved responses of the workspace
+        are read through the Postman API with the given key.
+
+        Args:
+            workspace_id: id of the workspace
+            token: Postman API key. It is given to TruffleHog in its
+                environment, never on the command line, where other users of
+                the machine could read it.
+            only_verified: If True, only return verified secrets (default: True)
+
+        Returns:
+            List of findings, each with the link to the item it was found in
+
+        Raises:
+            TruffleHogError: the scan did not run to the end, or the workspace
+                could not be read. TruffleHog exits with 0 when it cannot read
+                a workspace, so its log is checked too: an unread workspace is
+                never reported clean.
+        """
+        all_findings = []
+
+        logger.info(f"event=trufflehog_postman_scan_started workspace={workspace_id}")
+
+        tf_command = ["trufflehog", "postman", f"--workspace-id={workspace_id}", "--json"]
+
+        if only_verified:
+            tf_command.append("--only-verified")
+
+        environment = dict(os.environ)
+        environment["POSTMAN_TOKEN"] = token
+
+        try:
+            tf_command_output = subprocess.run(
+                tf_command,
+                check=False,
+                timeout=900,
+                capture_output=True,
+                text=True,
+                env=environment,
+            )
+        except subprocess.TimeoutExpired:
+            logger.warning(
+                f"event=trufflehog_postman_scan_timeout workspace={workspace_id} timeout=900s"
+            )
+            raise TruffleHogError("trufflehog timed out after 900s")
+
+        if tf_command_output.returncode != 0:
+            logger.error(
+                f"event=trufflehog_postman_scan_error workspace={workspace_id} "
+                f"returncode={tf_command_output.returncode}"
+            )
+            raise TruffleHogError(
+                f"trufflehog exited with code {tf_command_output.returncode}"
+            )
+
+        if "Error getting workspace" in (tf_command_output.stderr or ""):
+            logger.error(
+                f"event=trufflehog_postman_scan_error workspace={workspace_id} "
+                f"reason=workspace_not_read"
+            )
+            raise TruffleHogError("trufflehog could not read the Postman workspace")
+
+        # A collection or environment that could not be read does not stop the
+        # rest of the workspace. It is logged so a partial scan can be seen.
+        unread_items = (tf_command_output.stderr or "").count('"msg":"Error getting')
+        if unread_items:
+            logger.warning(
+                f"event=trufflehog_postman_scan_partial workspace={workspace_id} "
+                f"unread_items={unread_items}"
+            )
+
+        for line in tf_command_output.stdout.splitlines():
+            if not line.strip():
+                continue
+            try:
+                finding_data = json.loads(line.strip())
+            except json.JSONDecodeError:
+                # One stray line must not discard the real findings.
+                logger.warning(
+                    f"event=trufflehog_output_line_skipped workspace={workspace_id}"
+                )
+                continue
+            if not isinstance(finding_data, dict):
+                continue
+
+            metadata = (
+                finding_data.get("SourceMetadata", {})
+                .get("Data", {})
+                .get("Postman", {})
+            )
+
+            all_findings.append(
+                {
+                    "link": metadata.get("link"),
+                    "workspace_name": metadata.get("workspace_name"),
+                    "location": metadata.get("field_type"),
+                    "type": finding_data.get("DetectorName"),
+                    "description": finding_data.get("DetectorDescription"),
+                    "value": finding_data.get("Raw"),
+                }
+            )
+
+        logger.info(
+            f"event=trufflehog_postman_scan_completed workspace={workspace_id} "
+            f"findings_count={len(all_findings)}"
         )
         return all_findings

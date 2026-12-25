@@ -67,6 +67,10 @@ def create_scan(type: str, value: str) -> dict:
             - gitlab_group: GitLab: Group (public projects of a group and its subgroups)
             - gitlab_instance: GitLab: Self-Hosted Instance (every public project of a self-hosted GitLab)
             - gitlab_search_projects: GitLab: Project Search (public gitlab.com projects matching a term)
+            - postman_search: Postman: Workspace Search (public Postman workspaces matching a term,
+              up to 50; needs the Postman integration)
+            - postman_workspace: Postman: Workspace (one public Postman workspace; needs the
+              Postman integration)
             - domain_hosts: Assets: Host Discovery (list a domain's sub-domains, probe each, save them as assets)
             - domain_exposures: Assets: Exposure Scan (run nuclei over the saved hosts of a domain;
               an active scan that sends many requests to each live host, so only create it
@@ -84,6 +88,9 @@ def create_scan(type: str, value: str) -> dict:
             gitlab.example.com (gitlab.com itself is refused).
             For gitlab_search_projects, a term of 3 to 100 characters matched against project
             names, paths and descriptions on gitlab.com, or topic:<name> to list by topic
+            For postman_search, a company or product name of 2 to 100 characters.
+            For postman_workspace, a workspace id (UUID) or a link that contains it, such as
+            https://go.postman.co/workspace/<id>.
 
     Returns:
         dict: Created scan details with ID, status, and other information
@@ -103,6 +110,8 @@ def create_scan(type: str, value: str) -> dict:
         "gitlab_search_projects",
         "domain_hosts",
         "domain_exposures",
+        "postman_search",
+        "postman_workspace",
     ]
 
     if type not in valid_types:

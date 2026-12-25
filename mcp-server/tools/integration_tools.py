@@ -8,7 +8,7 @@ def list_integrations() -> dict:
     Returns:
         dict: Dictionary containing 'integrations' key with list of integrations and details including:
             - id: Integration ID
-            - provider: Service provider (github, gitlab, slack)
+            - provider: Service provider (github, gitlab, slack, postman)
             - status: Connection status (connected, disconnected, pending, failed)
             - last_validated_at: Last time the token was validated
             - error_message: Error message if validation failed
