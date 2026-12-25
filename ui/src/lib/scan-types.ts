@@ -104,6 +104,13 @@ export const SCAN_TYPES: ScanTypeInfo[] = [
     description:
       'Find the sub-domains of a domain and check which ones answer. The hosts are saved under Assets; no secrets are scanned. Needs subfinder installed on the server.',
   },
+  {
+    value: 'domain_exposures',
+    group: 'Assets',
+    label: 'Exposure Scan',
+    description:
+      'Run nuclei over the saved hosts of a domain: takeovers, exposed files and misconfigurations. This sends many requests to each live host, so only scan domains you are allowed to test. Run Host Discovery on the domain first. Needs nuclei and its templates installed on the server.',
+  },
 ];
 
 /** Group names in the order they first appear. */

@@ -167,13 +167,18 @@ class TestCreate:
 
     @pytest.mark.parametrize("scan_type", [choice for choice, _ in Scan.ScanTypes.choices])
     def test_every_scan_type_is_accepted(
-        self, auth_client, connected_github_integration, queue, scan_type
+        self, auth_client, user, connected_github_integration, queue, scan_type
     ):
-        # A website, domain hosts or GitLab instance scan takes a hostname, the
-        # rest take free text.
-        takes_hostname = scan_type.startswith("js_") or scan_type in (
-            "gitlab_instance",
-            "domain_hosts",
+        from django.utils import timezone
+
+        from assets.models import Asset
+
+        # A website, domain or GitLab instance scan takes a hostname, the rest
+        # take free text. An exposure scan also needs the domain's saved hosts.
+        takes_hostname = scan_type.startswith(("js_", "domain_")) or scan_type == "gitlab_instance"
+        Asset.objects.create(
+            user=user, domain="acme.example.com", host="acme.example.com",
+            last_seen=timezone.now(),
         )
         value = "acme.example.com" if takes_hostname else "acme"
         response = auth_client.post(

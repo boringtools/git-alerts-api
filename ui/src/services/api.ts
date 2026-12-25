@@ -82,6 +82,8 @@ export const scansApi = {
 // Findings API
 export const findingsApi = {
   list: async (params?: {
+    kind?: string;
+    severity?: string;
     type?: string;
     value?: string;
     email?: string;
@@ -93,6 +95,8 @@ export const findingsApi = {
     page_size?: number;
   }): Promise<PaginatedResponse<Finding>> => {
     const queryParams = new URLSearchParams();
+    if (params?.kind) queryParams.append('kind', params.kind);
+    if (params?.severity) queryParams.append('severity', params.severity);
     if (params?.type) queryParams.append('type', params.type);
     if (params?.value) queryParams.append('value', params.value);
     if (params?.email) queryParams.append('email', params.email);

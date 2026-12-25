@@ -48,6 +48,8 @@ const finding = (id: number): Finding =>
   ({
     id,
     scan: 1,
+    kind: 'secret',
+    severity: '',
     repository: `https://github.com/acme/repo-${id}`,
     type: 'AWS',
     value: `secret-${id}`,

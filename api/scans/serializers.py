@@ -9,6 +9,7 @@ from core.clients.gitlab_client import (
     parse_project_search,
 )
 from core.clients.safe_http import normalize_hostname
+from assets.models import Asset
 
 class ScanSerializer(serializers.ModelSerializer):
     """Serializer for scan model with user validation"""
@@ -59,6 +60,26 @@ class ScanSerializer(serializers.ModelSerializer):
                 )
             attrs["value"] = value
 
+        # An exposure scan runs nuclei over the hosts already saved for the
+        # domain, so the domain must be in the user's asset inventory.
+        is_exposure_scan = type == Scan.ScanTypes.DOMAIN_EXPOSURES
+
+        if is_exposure_scan:
+            try:
+                value = normalize_hostname(value)
+            except ValueError:
+                raise serializers.ValidationError(
+                    "For an exposure scan the value must be a domain "
+                    "such as example.com, without a scheme, port or path."
+                )
+            domain = value[4:] if value.startswith("www.") else value
+            if not Asset.objects.filter(user=user, domain=domain).exists():
+                raise serializers.ValidationError(
+                    f"No assets for {domain} yet. Run an Assets: Host Discovery "
+                    "scan of this domain first."
+                )
+            attrs["value"] = value
+
         # A GitLab scan reads public projects only. It needs no integration:
         # a GitLab token is optional and only raises the gitlab.com rate limit.
         is_gitlab_scan = type in (
@@ -106,7 +127,11 @@ class ScanSerializer(serializers.ModelSerializer):
             provider=UserIntegration.Provider.GITHUB
         ).first()
 
-        if not is_js_scan and not is_gitlab_scan and not is_domain_hosts_scan and (
+        needs_github = not (
+            is_js_scan or is_gitlab_scan or is_domain_hosts_scan or is_exposure_scan
+        )
+
+        if needs_github and (
             not github_integration or github_integration.status != UserIntegration.Status.CONNECTED
         ):
             raise serializers.ValidationError(

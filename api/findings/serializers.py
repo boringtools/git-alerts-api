@@ -7,6 +7,7 @@ class FindingSerializer(serializers.ModelSerializer):
         model = Finding
         fields = "__all__"
         read_only_fields = [
+            "kind", "severity",
             "repository", "type", "value", "description",
             "file", "line", "email", "commit_hash", "commit_url",
             "scan", "created_at", "updated_at"

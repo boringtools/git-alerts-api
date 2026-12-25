@@ -218,6 +218,7 @@ class TestCreateScan:
             "gitlab_instance",
             "gitlab_search_projects",
             "domain_hosts",
+            "domain_exposures",
         ],
     )
     def test_accepts_every_scan_type_the_api_supports(self, api, scan_type):
@@ -244,6 +245,8 @@ class TestListAllFindings:
             validated=True,
             scan_id=7,
             search="billing",
+            kind="exposure",
+            severity="high",
         )
 
         assert api.calls[0]["params"] == {
@@ -254,6 +257,8 @@ class TestListAllFindings:
             "validated": True,
             "scan": 7,
             "search": "billing",
+            "kind": "exposure",
+            "severity": "high",
         }
 
     def test_asset_filters_map_to_their_query_parameters(self, api):

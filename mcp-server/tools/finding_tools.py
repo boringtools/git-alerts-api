@@ -10,7 +10,9 @@ def list_all_findings(
     scan_id: int = None,
     search: str = None,
     page: int = 1,
-    page_size: int = None
+    page_size: int = None,
+    kind: str = None,
+    severity: str = None
 ) -> dict:
     """
     List findings from GitAlerts with optional filtering, one page at a time
@@ -24,6 +26,10 @@ def list_all_findings(
         search: Search in repository, email, description, value, or commit_hash
         page: Page number to fetch, starting at 1 (default: 1)
         page_size: Results per page, 1 to 100 (default: 25)
+        kind: Filter by kind of finding: "secret" (a leaked credential) or
+            "exposure" (something a host exposes, such as an open panel)
+        severity: Filter by severity: "info", "low", "medium", "high" or "critical".
+            Only exposures are rated; a secret has an empty severity
 
     Returns:
         dict: Dictionary containing:
@@ -49,6 +55,10 @@ def list_all_findings(
             params["scan"] = scan_id
         if search:
             params["search"] = search
+        if kind:
+            params["kind"] = kind
+        if severity:
+            params["severity"] = severity
 
         response = client.request(
             method="GET",

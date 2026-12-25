@@ -1100,6 +1100,14 @@ components:
         id:
           type: integer
           readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/KindEnum'
+          readOnly: true
+        severity:
+          allOf:
+          - $ref: '#/components/schemas/SeverityEnum'
+          readOnly: true
         repository:
           type: string
           readOnly: true
@@ -1150,9 +1158,11 @@ components:
       - email
       - file
       - id
+      - kind
       - line
       - repository
       - scan
+      - severity
       - type
       - updated_at
       - value
@@ -1192,6 +1202,14 @@ components:
       - created_at
       - id
       - type
+    KindEnum:
+      enum:
+      - secret
+      - exposure
+      type: string
+      description: |-
+        * `secret` - Secret
+        * `exposure` - Exposure
     PaginatedAssetDomainList:
       type: object
       required:
@@ -1290,6 +1308,14 @@ components:
       properties:
         id:
           type: integer
+          readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/KindEnum'
+          readOnly: true
+        severity:
+          allOf:
+          - $ref: '#/components/schemas/SeverityEnum'
           readOnly: true
         repository:
           type: string
@@ -1434,6 +1460,20 @@ components:
         * `in_progress` - In Progress
         * `completed` - Completed
         * `failed` - Failed
+    SeverityEnum:
+      enum:
+      - info
+      - low
+      - medium
+      - high
+      - critical
+      type: string
+      description: |-
+        * `info` - Info
+        * `low` - Low
+        * `medium` - Medium
+        * `high` - High
+        * `critical` - Critical
     StateEnum:
       enum:
       - unprobed
@@ -1516,6 +1556,7 @@ components:
       - gitlab_instance
       - gitlab_search_projects
       - domain_hosts
+      - domain_exposures
       type: string
       description: |-
         * `org_repos` - GitHub: Organization Repositories
@@ -1531,6 +1572,7 @@ components:
         * `gitlab_instance` - GitLab: Self-Hosted Instance
         * `gitlab_search_projects` - GitLab: Project Search
         * `domain_hosts` - Assets: Host Discovery
+        * `domain_exposures` - Assets: Exposure Scan
     UserIntegration:
       type: object
       description: Serializer for creating and updating an integration token

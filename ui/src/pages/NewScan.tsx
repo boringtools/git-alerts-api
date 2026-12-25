@@ -159,6 +159,7 @@ function getQueryPlaceholder(scanType: ScanType): string {
       return 'e.g., app.example.com';
     case 'js_domain':
     case 'domain_hosts':
+    case 'domain_exposures':
       return 'e.g., example.com';
     case 'gitlab_group':
       return 'e.g., my-group/subgroup';
@@ -178,6 +179,7 @@ function getQueryLabel(scanType: ScanType): string {
       return 'Hostname';
     case 'js_domain':
     case 'domain_hosts':
+    case 'domain_exposures':
       return 'Domain';
     case 'gitlab_group':
       return 'Group';
@@ -208,6 +210,8 @@ function getQueryHelp(scanType: ScanType): string {
       return 'Enter a domain only, without https://, a port or a path. Sub-domains are found from public sources, then each one is scanned.';
     case 'domain_hosts':
       return 'Enter a domain only, without https://, a port or a path. Sub-domains are found from public sources, then each one gets a single HTTPS request.';
+    case 'domain_exposures':
+      return 'Enter a domain that already has hosts under Assets. Live hosts get the HTTP checks; hosts that are an alias (CNAME) get the DNS takeover checks. Results appear under Findings with kind Exposure.';
     case 'gitlab_group':
       return 'Enter a group path on gitlab.com, or the https URL of a group on a self-hosted GitLab (https://gitlab.example.com/my-group). Only public projects are scanned.';
     case 'gitlab_instance':

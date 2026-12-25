@@ -20,6 +20,8 @@ EXPECTED_TOOLS = {
         "search",
         "page",
         "page_size",
+        "kind",
+        "severity",
     },
     "get_finding_details": {"id"},
     "update_finding": {"id", "validated"},

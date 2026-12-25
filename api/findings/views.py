@@ -13,9 +13,11 @@ class FindingView(generics.ListAPIView):
     permission_classes = [IsAuthenticated]
     pagination_class = StandardPagination
 
-    filterset_fields = ["type", "value", "email", "repository", "scan", "validated", "created_at"]
+    filterset_fields = [
+        "kind", "severity", "type", "value", "email", "repository", "scan", "validated", "created_at"
+    ]
     search_fields = ["repository", "email", "description", "value", "commit_hash"]
-    ordering_fields = ["created_at", "type", "repository", "email"]
+    ordering_fields = ["created_at", "type", "repository", "email", "kind", "severity"]
 
     def get_queryset(self):
         return Finding.objects.filter(scan__user=self.request.user)

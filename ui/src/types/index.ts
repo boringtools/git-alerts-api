@@ -37,7 +37,8 @@ export type ScanType =
   | 'gitlab_group'
   | 'gitlab_instance'
   | 'gitlab_search_projects'
-  | 'domain_hosts';
+  | 'domain_hosts'
+  | 'domain_exposures';
 
 export type ScanStatus = 'queued' | 'in_progress' | 'completed' | 'failed';
 
@@ -63,9 +64,15 @@ export interface CreateScanRequest {
 }
 
 // Finding Types
+export type FindingKind = 'secret' | 'exposure';
+// Empty for a secret: only exposures are rated.
+export type FindingSeverity = '' | 'info' | 'low' | 'medium' | 'high' | 'critical';
+
 export interface Finding {
   id: number;
   scan: number;
+  kind: FindingKind;
+  severity: FindingSeverity;
   repository: string;
   type: string;
   value: string;

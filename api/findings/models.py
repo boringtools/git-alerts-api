@@ -3,7 +3,29 @@ from scans.models import Scan
 
 class Finding(models.Model):
     """Finding model for showing scan results"""
+
+    class Kind(models.TextChoices):
+        # A leaked credential found by the secret scanner.
+        SECRET = "secret", "Secret"
+        # Something a host exposes: an open panel, a served config file, a
+        # dangling DNS record. It has no committer and no commit.
+        EXPOSURE = "exposure", "Exposure"
+
+    class Severity(models.TextChoices):
+        INFO = "info", "Info"
+        LOW = "low", "Low"
+        MEDIUM = "medium", "Medium"
+        HIGH = "high", "High"
+        CRITICAL = "critical", "Critical"
+
     scan = models.ForeignKey(Scan, on_delete=models.CASCADE, related_name="findings")
+    kind = models.CharField(
+        max_length=32, choices=Kind.choices, default=Kind.SECRET, db_index=True
+    )
+    # Set for exposures. Empty for secrets, which are not rated.
+    severity = models.CharField(
+        max_length=32, choices=Severity.choices, blank=True, default="", db_index=True
+    )
     repository = models.CharField(max_length=512)
     type = models.CharField(max_length=512)
     value = models.TextField()
@@ -11,8 +33,9 @@ class Finding(models.Model):
     file = models.CharField(max_length=512)
     line = models.IntegerField(null=True, blank=True)
 
-    email = models.CharField(max_length=255)
-    commit_hash = models.CharField(max_length=255)
+    # Empty when the finding did not come from a commit (website and exposure findings).
+    email = models.CharField(max_length=255, blank=True)
+    commit_hash = models.CharField(max_length=255, blank=True)
     commit_url = models.CharField(max_length=2048, null=True, blank=True)
     validated = models.BooleanField(default=False)
 
