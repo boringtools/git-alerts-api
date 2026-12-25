@@ -1383,11 +1383,13 @@ components:
       - github
       - gitlab
       - slack
+      - postman
       type: string
       description: |-
         * `github` - GitHub
         * `gitlab` - GitLab
         * `slack` - Slack
+        * `postman` - Postman
     Scan:
       type: object
       description: Serializer for scan model with user validation
@@ -1557,6 +1559,8 @@ components:
       - gitlab_search_projects
       - domain_hosts
       - domain_exposures
+      - postman_search
+      - postman_workspace
       type: string
       description: |-
         * `org_repos` - GitHub: Organization Repositories
@@ -1573,6 +1577,8 @@ components:
         * `gitlab_search_projects` - GitLab: Project Search
         * `domain_hosts` - Assets: Host Discovery
         * `domain_exposures` - Assets: Exposure Scan
+        * `postman_search` - Postman: Workspace Search
+        * `postman_workspace` - Postman: Workspace
     UserIntegration:
       type: object
       description: Serializer for creating and updating an integration token

@@ -8,6 +8,8 @@ describe('scan types', () => {
     expect(scanTypeLabel('js_domain')).toBe('Website JavaScript: Domain and Sub-domains');
     expect(scanTypeLabel('domain_hosts')).toBe('Assets: Host Discovery');
     expect(scanTypeLabel('domain_exposures')).toBe('Assets: Exposure Scan');
+    expect(scanTypeLabel('postman_search')).toBe('Postman: Workspace Search');
+    expect(scanTypeLabel('postman_workspace')).toBe('Postman: Workspace');
   });
 
   it('shows a value it does not know as it is', () => {
@@ -27,6 +29,6 @@ describe('scan types', () => {
   });
 
   it('lists the groups once each, in the order they are offered', () => {
-    expect(SCAN_TYPE_GROUPS).toEqual(['GitHub', 'GitLab', 'Website JavaScript', 'Assets']);
+    expect(SCAN_TYPE_GROUPS).toEqual(['GitHub', 'GitLab', 'Postman', 'Website JavaScript', 'Assets']);
   });
 });

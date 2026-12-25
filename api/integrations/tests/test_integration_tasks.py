@@ -166,3 +166,49 @@ def test_validator_crash_is_raised_and_leaves_the_integration_pending(
 
     integration.refresh_from_db()
     assert integration.status == Status.PENDING
+
+
+@pytest.fixture
+def postman_says(monkeypatch):
+    def _set(result):
+        seen = []
+
+        def validate(token):
+            seen.append(token)
+            return result
+
+        monkeypatch.setattr("integrations.tasks.validate_postman_integration", validate)
+        return seen
+
+    return _set
+
+
+def test_valid_postman_key_connects_the_integration(user, make_integration, postman_says):
+    seen = postman_says((True, ""))
+    integration = make_integration(
+        user, provider=Provider.POSTMAN, status=Status.FAILED, token="PMAK-new-key-0123456789"
+    )
+    integration.error_message = "API key is invalid or expired"
+    integration.save()
+
+    run_validation_task(integration.id)
+
+    integration.refresh_from_db()
+    assert seen == ["PMAK-new-key-0123456789"]
+    assert integration.status == Status.CONNECTED
+    assert integration.error_message == ""
+
+
+def test_invalid_postman_key_fails_the_integration(
+    user, make_integration, postman_says, github_says
+):
+    github_seen = github_says((True, ""))
+    postman_says((False, "API key is invalid or expired"))
+    integration = make_integration(user, provider=Provider.POSTMAN)
+
+    run_validation_task(integration.id)
+
+    integration.refresh_from_db()
+    assert integration.status == Status.FAILED
+    assert integration.error_message == "API key is invalid or expired"
+    assert github_seen == []

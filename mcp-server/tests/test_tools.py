@@ -219,6 +219,8 @@ class TestCreateScan:
             "gitlab_search_projects",
             "domain_hosts",
             "domain_exposures",
+            "postman_search",
+            "postman_workspace",
         ],
     )
     def test_accepts_every_scan_type_the_api_supports(self, api, scan_type):

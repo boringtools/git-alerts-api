@@ -6,6 +6,7 @@ import responses
 from integrations.tasks import (
     validate_github_integration,
     validate_gitlab_integration,
+    validate_postman_integration,
     validate_slack_integration,
 )
 
@@ -122,3 +123,39 @@ class TestValidateSlackIntegration:
         http.post(SLACK_AUTH, body="<html>gateway error</html>", status=502)
 
         assert validate_slack_integration("xoxb-example-token") is False
+
+
+POSTMAN_ME = "https://api.postman.com/me"
+POSTMAN_KEY = "PMAK-example-key-0123456789"
+
+
+class TestValidatePostmanIntegration:
+    def test_valid_key(self, http):
+        http.get(POSTMAN_ME, json={"user": {"id": 1}})
+
+        assert validate_postman_integration(POSTMAN_KEY) == (True, "")
+        assert http.calls[0].request.headers["X-Api-Key"] == POSTMAN_KEY
+        assert POSTMAN_KEY not in http.calls[0].request.url
+
+    @pytest.mark.parametrize(
+        "status, message",
+        [
+            (401, "API key is invalid or expired"),
+            (403, "API key is invalid or expired"),
+            (500, "Postman API error: 500"),
+            (302, "Postman API error: 302"),
+        ],
+    )
+    def test_rejected_key(self, http, status, message):
+        http.get(POSTMAN_ME, status=status, headers={"Location": "https://evil.example.com/"})
+
+        assert validate_postman_integration(POSTMAN_KEY) == (False, message)
+        assert len(http.calls) == 1
+
+    def test_network_error_does_not_carry_the_key(self, http):
+        http.get(POSTMAN_ME, body=requests.ConnectionError(f"no route for {POSTMAN_KEY}"))
+
+        is_valid, message = validate_postman_integration(POSTMAN_KEY)
+
+        assert is_valid is False
+        assert POSTMAN_KEY not in message

@@ -41,6 +41,16 @@ def run_validation_task(integration_id):
                 integration.status = UserIntegration.Status.FAILED
                 integration.error_message = error_message
 
+        elif integration.provider == "postman":
+            is_valid, error_message = validate_postman_integration(integration.get_token())
+
+            if is_valid:
+                integration.status = UserIntegration.Status.CONNECTED
+                integration.error_message = ''
+            else:
+                integration.status = UserIntegration.Status.FAILED
+                integration.error_message = error_message
+
         elif integration.provider == "slack":
             if validate_slack_integration(integration.get_token()):
                 integration.status = UserIntegration.Status.CONNECTED
@@ -130,6 +140,33 @@ def validate_gitlab_integration(gitlab_token: str) -> tuple[bool, str]:
     except requests.RequestException as e:
         logger.error(
             f"event=validate_gitlab_integration_failed error={type(e).__name__}"
+        )
+        return (False, f'Network error: {type(e).__name__}')
+
+
+def validate_postman_integration(postman_token: str) -> tuple[bool, str]:
+    """
+    Validate a Postman API key against api.postman.com
+    Returns: (is_valid, error_message)
+    """
+    try:
+        response = requests.get(
+            url="https://api.postman.com/me",
+            headers={"X-Api-Key": postman_token},
+            timeout=10,
+            allow_redirects=False,
+        )
+
+        if response.status_code == 200:
+            return (True, '')
+        elif response.status_code in (401, 403):
+            return (False, 'API key is invalid or expired')
+        else:
+            return (False, f'Postman API error: {response.status_code}')
+
+    except requests.RequestException as e:
+        logger.error(
+            f"event=validate_postman_integration_failed error={type(e).__name__}"
         )
         return (False, f'Network error: {type(e).__name__}')
 

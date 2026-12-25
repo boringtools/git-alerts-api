@@ -11,6 +11,7 @@ from core.clients.gitlab_client import (
     GitLabClient,
     parse_group_target,
 )
+from core.clients.postman_client import PostmanAuthError, PostmanClient
 from core.clients.trufflehog_client import TruffleHogClient
 from core.clients.js_bundle_client import JsBundleCollector
 from core.clients.safe_http import SafeHttpClient
@@ -23,6 +24,7 @@ from core.services.js_domain_scan_orchestrator import JsDomainScanOrchestrator
 from core.services.gitlab_scan_orchestrator import GitLabScanOrchestrator
 from core.services.domain_hosts_scan_orchestrator import DomainHostsScanOrchestrator
 from core.services.exposure_scan_orchestrator import ExposureScanOrchestrator
+from core.services.postman_scan_orchestrator import PostmanScanOrchestrator
 
 logger = getLogger(__name__)
 
@@ -30,6 +32,11 @@ GITLAB_SCAN_TYPES = (
     Scan.ScanTypes.GITLAB_GROUP,
     Scan.ScanTypes.GITLAB_INSTANCE,
     Scan.ScanTypes.GITLAB_SEARCH_PROJECTS,
+)
+
+POSTMAN_SCAN_TYPES = (
+    Scan.ScanTypes.POSTMAN_SEARCH,
+    Scan.ScanTypes.POSTMAN_WORKSPACE,
 )
 
 
@@ -93,6 +100,16 @@ def run_scan_task(scan_id):
         # no GitHub token either.
         if scan.type == Scan.ScanTypes.DOMAIN_EXPOSURES:
             ExposureScanOrchestrator(scan=scan, nuclei_client=NucleiClient()).run()
+
+            scan.status = Scan.ScanStatus.COMPLETED
+            scan.completed_at = timezone.now()
+            scan.save()
+            logger.info(f"event=scan_completed scan_id={scan_id}")
+            return
+
+        # A Postman scan reads public workspaces with the user's Postman key.
+        if scan.type in POSTMAN_SCAN_TYPES:
+            run_postman_scan(scan)
 
             scan.status = Scan.ScanStatus.COMPLETED
             scan.completed_at = timezone.now()
@@ -225,4 +242,39 @@ def run_gitlab_scan(scan):
             logger.info(
                 f"event=integration_marked_failed integration_id={gitlab_integration.id} reason=auth_error"
             )
+        raise
+
+
+def run_postman_scan(scan):
+    """Run a Postman workspace or workspace search scan
+
+    The key is the user's own Postman API key. It goes to the Postman API and
+    to TruffleHog's Postman source, nowhere else.
+    """
+    postman_integration = UserIntegration.objects.filter(
+        user=scan.user,
+        provider=UserIntegration.Provider.POSTMAN,
+        status=UserIntegration.Status.CONNECTED,
+    ).first()
+
+    if not postman_integration:
+        raise ValueError("Postman integration is not connected")
+
+    token = postman_integration.get_token()
+
+    try:
+        PostmanScanOrchestrator(
+            scan=scan,
+            postman_client=PostmanClient(token=token),
+            trufflehog_client=TruffleHogClient(),
+            token=token,
+        ).run()
+    except PostmanAuthError:
+        postman_integration.status = UserIntegration.Status.FAILED
+        postman_integration.error_message = "Postman API key is invalid or expired"
+        postman_integration.last_validated_at = timezone.now()
+        postman_integration.save()
+        logger.info(
+            f"event=integration_marked_failed integration_id={postman_integration.id} reason=auth_error"
+        )
         raise
