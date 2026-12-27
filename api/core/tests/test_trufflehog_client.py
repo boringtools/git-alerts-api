@@ -6,7 +6,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from core.clients.trufflehog_client import TruffleHogClient, TruffleHogError
+from core.clients.trufflehog_client import (
+    TruffleHogClient,
+    TruffleHogError,
+    failure_reason,
+)
 
 REPO = "https://github.com/acme/app"
 
@@ -47,8 +51,20 @@ def run(monkeypatch):
             stdout=state.stdout, stderr=state.stderr, returncode=state.returncode
         )
 
+    def replace(new_run):
+        monkeypatch.setattr("core.clients.trufflehog_client.subprocess.run", new_run)
+
+    state.replace = replace
     monkeypatch.setattr("core.clients.trufflehog_client.subprocess.run", fake_run)
     return state
+
+
+@pytest.fixture(autouse=True)
+def sleeps(monkeypatch):
+    """The retry wait never really sleeps. The waits asked for are recorded."""
+    waits = []
+    monkeypatch.setattr("core.clients.trufflehog_client.time.sleep", waits.append)
+    return waits
 
 
 class TestCommand:
@@ -274,6 +290,103 @@ class TestScanDirectory:
 
         with pytest.raises(TruffleHogError, match="code 1"):
             TruffleHogClient().scan_directory(WORKDIR)
+
+    def test_a_failed_run_is_tried_once_more(self, run, sleeps):
+        """One blip (binary swapped, machine busy) must not fail a whole scan."""
+        results = iter([(255, ""), (0, fs_line())])
+        original = run.calls
+
+        def sequence(command, **kwargs):
+            original.append((command, kwargs))
+            code, out = next(results)
+            return SimpleNamespace(stdout=out, stderr="", returncode=code)
+
+        run.replace(sequence)
+
+        findings = TruffleHogClient().scan_directory(WORKDIR)
+
+        assert len(findings) == 1
+        assert len(original) == 2
+        assert sleeps == [TruffleHogClient.retry_wait_seconds]
+
+    def test_it_gives_up_after_the_last_attempt(self, run, sleeps):
+        run.returncode = 255
+
+        with pytest.raises(TruffleHogError, match="code 255"):
+            TruffleHogClient().scan_directory(WORKDIR)
+
+        assert len(run.calls) == TruffleHogClient.directory_scan_attempts
+        # No wait after the last attempt.
+        assert len(sleeps) == TruffleHogClient.directory_scan_attempts - 1
+
+    def test_a_timeout_is_not_retried(self, run, sleeps):
+        run.error = subprocess.TimeoutExpired(cmd="trufflehog", timeout=600)
+
+        with pytest.raises(TruffleHogError, match="timed out"):
+            TruffleHogClient().scan_directory(WORKDIR)
+
+        assert len(run.calls) == 1
+        assert sleeps == []
+
+    def test_a_missing_binary_is_retried_then_reported_as_an_error(self, run, sleeps):
+        run.error = FileNotFoundError(2, "No such file or directory", "trufflehog")
+
+        with pytest.raises(TruffleHogError, match="could not be started"):
+            TruffleHogClient().scan_directory(WORKDIR)
+
+        assert len(run.calls) == TruffleHogClient.directory_scan_attempts
+
+    def test_the_log_says_why_it_failed_without_leaking(self, run, sleeps, caplog):
+        run.returncode = 1
+        run.stdout = fs_line(Raw="AKIASECRETSECRET0000")
+        run.stderr = (
+            '{"level":"info-0","msg":"running source"}\n'
+            '{"level":"error","msg":"clone failed","error":'
+            '"https://x-access-token:ghp_leak@github.com/acme/app: exit status 128"}'
+        )
+
+        with caplog.at_level("ERROR"), pytest.raises(TruffleHogError):
+            TruffleHogClient().scan_directory(WORKDIR)
+
+        log = caplog.text
+        assert "clone failed" in log
+        assert "attempt=1 of=2 retrying=true" in log
+        assert "attempt=2 of=2 retrying=false" in log
+        assert "ghp_leak" not in log
+        assert "AKIASECRETSECRET0000" not in log
+
+
+class TestFailureReason:
+    def test_keeps_only_error_level_json_lines(self):
+        stderr = (
+            '{"level":"info-0","msg":"running source"}\n'
+            '{"level":"error","msg":"boom","error":"disk full"}\n'
+        )
+        assert failure_reason(stderr) == "boom disk full"
+
+    def test_a_line_that_is_not_json_is_kept(self):
+        assert failure_reason("fatal: could not read from remote") == (
+            "fatal: could not read from remote"
+        )
+
+    def test_url_credentials_and_given_secrets_are_masked(self):
+        reason = failure_reason(
+            "fatal: https://user:ghp_leak@github.com/a/b key=PMAK-secret",
+            secrets=("PMAK-secret",),
+        )
+        assert "ghp_leak" not in reason
+        assert "PMAK-secret" not in reason
+        assert "github.com/a/b" in reason
+
+    def test_is_cut_to_the_limit_and_has_no_control_characters(self):
+        reason = failure_reason("x\x1b[31m" + "y" * 1000, limit=50)
+        assert len(reason) <= 50
+        assert "\x1b" not in reason
+
+    def test_empty_stderr_says_so(self):
+        assert failure_reason("") == "no error output"
+        assert failure_reason(None) == "no error output"
+        assert failure_reason('{"level":"info-0","msg":"ok"}') == "no error output"
 
 
 WORKSPACE = "11111111-1111-4111-8111-111111111111"
