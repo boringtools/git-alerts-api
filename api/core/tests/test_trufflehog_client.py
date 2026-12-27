@@ -1,7 +1,9 @@
 """TruffleHog wrapper: how the binary is invoked and how its output is parsed.
-`subprocess.run` is patched, the real binary never runs."""
+`_run` is patched, the real binary never runs. `TestRun` uses real processes."""
 import json
+import os
 import subprocess
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -9,6 +11,7 @@ import pytest
 from core.clients.trufflehog_client import (
     TruffleHogClient,
     TruffleHogError,
+    _run,
     failure_reason,
 )
 
@@ -40,7 +43,7 @@ def th_line(**overrides):
 
 @pytest.fixture
 def run(monkeypatch):
-    """Patch subprocess.run. Set `run.stdout` / `run.returncode` / `run.error`."""
+    """Patch `_run`. Set `run.stdout` / `run.returncode` / `run.error`."""
     state = SimpleNamespace(calls=[], stdout="", stderr="", returncode=0, error=None)
 
     def fake_run(command, **kwargs):
@@ -52,10 +55,10 @@ def run(monkeypatch):
         )
 
     def replace(new_run):
-        monkeypatch.setattr("core.clients.trufflehog_client.subprocess.run", new_run)
+        monkeypatch.setattr("core.clients.trufflehog_client._run", new_run)
 
     state.replace = replace
-    monkeypatch.setattr("core.clients.trufflehog_client.subprocess.run", fake_run)
+    monkeypatch.setattr("core.clients.trufflehog_client._run", fake_run)
     return state
 
 
@@ -97,8 +100,6 @@ class TestCommand:
 
         _, kwargs = run.calls[0]
         assert kwargs["timeout"] == 600
-        assert kwargs["capture_output"] is True
-        assert kwargs["text"] is True
 
 
 class TestParsing:
@@ -146,10 +147,12 @@ class TestParsing:
 
 
 class TestFailures:
-    def test_timeout_returns_no_findings(self, run):
+    def test_timeout_is_an_error_not_an_empty_result(self, run):
+        """An empty list reads as clean and hides the repo for the skip window."""
         run.error = subprocess.TimeoutExpired(cmd="trufflehog", timeout=600)
 
-        assert TruffleHogClient().scan_repository(REPO) == []
+        with pytest.raises(TruffleHogError, match="timed out"):
+            TruffleHogClient().scan_repository(REPO)
 
     def test_unexpected_error_is_raised_to_the_caller(self, run):
         run.error = FileNotFoundError("trufflehog")
@@ -233,8 +236,6 @@ class TestScanDirectory:
             "--only-verified",
         ]
         assert kwargs["timeout"] == 600
-        assert kwargs["capture_output"] is True
-        assert kwargs["text"] is True
         assert "shell" not in kwargs
 
     def test_unverified_findings_can_be_included(self, run):
@@ -489,3 +490,48 @@ class TestScanPostmanWorkspace:
         assert len(findings) == 1
         assert "trufflehog_postman_scan_partial" in caplog.text
         assert "unread_items=1" in caplog.text
+
+
+def process_is_gone(pid, wait=3.0):
+    """True once the process is gone. A zombie waiting to be reaped counts as gone."""
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline:
+        state = subprocess.run(
+            ["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True
+        ).stdout.strip()
+        if not state or state.startswith("Z"):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+class TestRun:
+    """`_run` with real processes: output is captured and a timeout kills the group."""
+
+    def test_returns_the_output_and_exit_code(self):
+        result = _run(["sh", "-c", "echo out; echo err >&2; exit 3"], timeout=10)
+
+        assert result.stdout == "out\n"
+        assert result.stderr == "err\n"
+        assert result.returncode == 3
+
+    def test_passes_the_environment(self):
+        result = _run(["sh", "-c", "echo $GA_TEST"], timeout=10, env={"GA_TEST": "x"})
+
+        assert result.stdout == "x\n"
+
+    def test_a_timeout_kills_the_children_too(self, tmp_path):
+        """TruffleHog starts git. Killing only TruffleHog would orphan it."""
+        pid_file = tmp_path / "child.pid"
+        script = f"sleep 60 & echo $! > {pid_file}; wait"
+
+        with pytest.raises(subprocess.TimeoutExpired):
+            _run(["sh", "-c", script], timeout=1)
+
+        child = int(pid_file.read_text())
+        assert process_is_gone(child)
+
+    def test_the_process_starts_in_its_own_group(self):
+        result = _run(["sh", "-c", "ps -o pgid= -p $$"], timeout=10)
+
+        assert int(result.stdout) != os.getpgrp()
