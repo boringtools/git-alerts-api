@@ -1,9 +1,15 @@
 import os
+import re
+import signal
 import subprocess
 import json
+import time
 from logging import getLogger
 
 logger = getLogger(__name__)
+
+_URL_CREDENTIALS_RE = re.compile(r"(://)[^/\s@]+@")
+_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
 
 
 class TruffleHogError(Exception):
@@ -12,8 +18,89 @@ class TruffleHogError(Exception):
     pass
 
 
+def _kill_group(process: subprocess.Popen) -> None:
+    """SIGKILL the process and everything it started
+
+    The process was started with start_new_session, so its process group id is
+    its own pid. The pid cannot be reused while the process is unreaped, so
+    this never signals a stranger.
+    """
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def _run(command: list[str], timeout: int, env: dict | None = None):
+    """subprocess.run(capture_output=True, text=True) that cleans up after itself
+
+    TruffleHog starts `git` children. subprocess.run kills only TruffleHog when
+    the timeout hits, so those children are orphaned, handed to the Celery
+    worker and left as zombies. Here TruffleHog gets its own process group and
+    the whole group is killed on a timeout or any other error.
+    """
+    process = subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+        start_new_session=True,
+    )
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except BaseException:
+        _kill_group(process)
+        process.wait()
+        raise
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+
+def failure_reason(stderr: str, secrets=(), limit: int = 300) -> str:
+    """A short, safe reason for a failed run, taken from TruffleHog's stderr
+
+    stderr can hold a token from a clone URL or an API key, and the log is
+    read by more people than the database is. So only the `msg` and `error`
+    of its error-level JSON lines are kept (a line that is not JSON is
+    kept as its last words), credentials in URLs and any given secret are
+    masked, and the result is cut to `limit` characters. It is for the log
+    only: it is never put in an exception message.
+    """
+    parts = []
+    for line in (stderr or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            data = json.loads(line)
+        except ValueError:
+            data = None
+
+        if isinstance(data, dict):
+            if str(data.get("level", "")).split("-")[0] not in ("error", "fatal", "panic"):
+                continue
+            text = " ".join(str(data[key]) for key in ("msg", "error") if data.get(key))
+        else:
+            text = line
+        if text:
+            parts.append(text)
+
+    reason = " | ".join(parts[-3:])
+    for secret in secrets:
+        if secret:
+            reason = reason.replace(secret, "***")
+    reason = _URL_CREDENTIALS_RE.sub(r"\1***@", reason)
+    return _CONTROL_RE.sub(" ", reason).strip()[:limit] or "no error output"
+
+
 class TruffleHogClient:
     """TruffleHog client for scanning secrets in the repositories"""
+
+    # A directory scan is tried this many times before it counts as failed.
+    # A run that dies for a moment (a binary being replaced, the machine
+    # under load from other scans) should not fail a scan of 200 hosts.
+    directory_scan_attempts = 2
+    retry_wait_seconds = 3
 
     def __init__(self):
         pass
@@ -29,6 +116,10 @@ class TruffleHogClient:
 
         Returns:
             List of findings from TruffleHog
+
+        Raises:
+            TruffleHogError: the scan did not run to the end (non-zero exit or
+                timeout), so the repository must not be recorded as scanned.
         """
 
         all_findings = []
@@ -41,14 +132,17 @@ class TruffleHogClient:
             if only_verified:
                 tf_command.append("--only-verified")
 
-            tf_command_output = subprocess.run(
-                tf_command, check=False, timeout=600, capture_output=True, text=True
-            )
+            tf_command_output = _run(tf_command, timeout=600)
 
             # A non-zero exit means the scan did not run to the end, for example
             # because the clone failed. Reporting that as "no findings" would mark
             # an unscanned repository as clean.
             if tf_command_output.returncode != 0:
+                logger.error(
+                    f"event=trufflehog_scan_error repository={repository_url} "
+                    f"returncode={tf_command_output.returncode} "
+                    f"reason={failure_reason(tf_command_output.stderr)}"
+                )
                 raise TruffleHogError(
                     f"trufflehog exited with code {tf_command_output.returncode}"
                 )
@@ -92,7 +186,9 @@ class TruffleHogClient:
             logger.warning(
                 f"event=trufflehog_scan_timeout repository={repository_url} timeout=600s"
             )
-            return []
+            # An empty list would read as "clean", and the repository would then
+            # be skipped for the whole skip window without ever being scanned.
+            raise TruffleHogError("trufflehog timed out after 600s")
 
         except Exception as e:
             logger.error(
@@ -105,8 +201,7 @@ class TruffleHogClient:
         """Scan a local directory for secrets using TruffleHog
 
         Used for files that do not come from a Git repository, such as the
-        JavaScript downloaded from a website. `scan_repository` is not touched
-        by this method.
+        JavaScript downloaded from a website.
 
         Args:
             path: directory to scan
@@ -116,9 +211,9 @@ class TruffleHogClient:
             List of findings, each with the path of the file it was found in
 
         Raises:
-            TruffleHogError: the scan did not run to the end. Unlike
-                `scan_repository`, a timeout is an error here too, so a
-                directory that was not fully scanned is never reported clean.
+            TruffleHogError: the scan did not run to the end. A timeout is an
+                error, so a directory that was not fully scanned is never
+                reported clean.
         """
         all_findings = []
 
@@ -129,24 +224,37 @@ class TruffleHogClient:
         if only_verified:
             tf_command.append("--only-verified")
 
-        try:
-            tf_command_output = subprocess.run(
-                tf_command, check=False, timeout=600, capture_output=True, text=True
-            )
-        except subprocess.TimeoutExpired:
-            logger.warning(
-                f"event=trufflehog_directory_scan_timeout path={path} timeout=600s"
-            )
-            raise TruffleHogError("trufflehog timed out after 600s")
+        for attempt in range(1, self.directory_scan_attempts + 1):
+            try:
+                tf_command_output = _run(tf_command, timeout=600)
+            except subprocess.TimeoutExpired:
+                # Not retried: a second run would wait another 600s.
+                logger.warning(
+                    f"event=trufflehog_directory_scan_timeout path={path} timeout=600s"
+                )
+                raise TruffleHogError("trufflehog timed out after 600s")
+            except OSError as e:
+                # The binary is missing or could not be started.
+                returncode, reason = None, f"could not start trufflehog: {type(e).__name__}"
+            else:
+                returncode = tf_command_output.returncode
+                reason = failure_reason(tf_command_output.stderr)
 
-        if tf_command_output.returncode != 0:
+            if returncode == 0:
+                break
+
+            will_retry = attempt < self.directory_scan_attempts
             logger.error(
                 f"event=trufflehog_directory_scan_error path={path} "
-                f"returncode={tf_command_output.returncode}"
+                f"returncode={returncode} attempt={attempt} "
+                f"of={self.directory_scan_attempts} retrying={str(will_retry).lower()} "
+                f"reason={reason}"
             )
-            raise TruffleHogError(
-                f"trufflehog exited with code {tf_command_output.returncode}"
-            )
+            if not will_retry:
+                if returncode is None:
+                    raise TruffleHogError("trufflehog could not be started")
+                raise TruffleHogError(f"trufflehog exited with code {returncode}")
+            time.sleep(self.retry_wait_seconds)
 
         for line in tf_command_output.stdout.splitlines():
             if not line.strip():
@@ -219,14 +327,7 @@ class TruffleHogClient:
         environment["POSTMAN_TOKEN"] = token
 
         try:
-            tf_command_output = subprocess.run(
-                tf_command,
-                check=False,
-                timeout=900,
-                capture_output=True,
-                text=True,
-                env=environment,
-            )
+            tf_command_output = _run(tf_command, timeout=900, env=environment)
         except subprocess.TimeoutExpired:
             logger.warning(
                 f"event=trufflehog_postman_scan_timeout workspace={workspace_id} timeout=900s"
@@ -236,7 +337,8 @@ class TruffleHogClient:
         if tf_command_output.returncode != 0:
             logger.error(
                 f"event=trufflehog_postman_scan_error workspace={workspace_id} "
-                f"returncode={tf_command_output.returncode}"
+                f"returncode={tf_command_output.returncode} "
+                f"reason={failure_reason(tf_command_output.stderr, secrets=(token,))}"
             )
             raise TruffleHogError(
                 f"trufflehog exited with code {tf_command_output.returncode}"
